@@ -119,6 +119,8 @@ public:
     Ogre::Vector3 getWheelSuspensionGlobal(size_t wheelIndex) const{return mPhysicsWheels.getSuspensionGlobal(wheelIndex);}
 
     const InitialVehicleSetup& getVehicleSetup()const{ return mVehicleSetup;}
+    const PhysicsWheels& getWheels()const{ return mPhysicsWheels;}
+    StaticMeshProcesser& getTrack()const{ return *mMeshProcesser;}
 
     void repositionToStart();
     // Standing still at another place, both as Ogre has them.

@@ -46,7 +46,7 @@ void PSAICar::performAICorrection(const GameState& gameState, PhysicsVehicleAI* 
 
 void PSAICar::setAIData(const AIWhole& aiWhole, Ogre::SceneManager* sceneMgr, bool isDebugAI)
 {
-    mAIUtils.setAIData(aiWhole, sceneMgr, isDebugAI);
+    mAIUtils.setAIData(aiWhole, sceneMgr, isDebugAI, mSlotIndex);
 }
 
 void PSAICar::raceStarted()

@@ -1,7 +1,11 @@
 
 #include "AILoader.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstring>
+
+#include "../../wii_stubs/DirtData.h"
 
 #include "../tools/Conversions.h"
 #include "../tools/Randomizer.h"
@@ -374,9 +378,24 @@ void AILoader::load(GameState& gameState, Ogre::SceneManager* sceneMgr, bool isD
 
     }
 
+    const DirtBrain::TrackPtr original = DirtBrain::load(gameState.getSTRPowerslide().getBaseDir(gameState.getTrackName()));
     for(size_t w = 0; w < gameState.getAICountInRace(); ++w)
     {
         size_t slotIndex = gameState.getAICar(w).getSlotIndex();
+        if(slotIndex < aiWhole.size() && original.get())
+        {
+            static const float kSkill[4] = {0.70f, 0.82f, 0.92f, 1.0f};
+            AIWhole& own = aiWhole[slotIndex];
+            own.original = original;
+            own.skill = kSkill[std::min(static_cast<int>(gameState.getAIStrength()), 3)] - 0.006f * static_cast<float>(w);
+            const std::string car = gameState.getSTRPowerslide().getCarFromCharacter(gameState.getAICar(w).getCharacterName());
+            for(size_t q = 0; q < DirtData::cars().size(); ++q)
+                if(DirtData::cars()[q].folder == car)
+                {
+                    own.kind = DirtData::cars()[q].kind;
+                    std::transform(own.kind.begin(), own.kind.end(), own.kind.begin(), ::tolower);
+                }
+        }
         if(slotIndex < aiWhole.size() && !aiWhole[slotIndex].aiData.empty())
         {
             gameState.getAICar(w).setAIData(aiWhole[slotIndex], sceneMgr, isDebugAI);

@@ -1,4 +1,5 @@
 #include "DirtData.h"
+#include "WiiFiles.h"
 
 #include <algorithm>
 #include <ctype.h>
@@ -235,6 +236,9 @@ namespace DirtData
                 if(sscanf(line.c_str(), "%f,%f,%f", &roll, &across, &still) != 3)
                     break;
                 const float grip = across / 0.3f;
+                // Ground that is meant to slow a car (up to 1.6 in Leadfoot) does so, but never holds it for good.
+                if(roll > 0.1f)
+                    roll = 0.1f + (roll - 0.1f) * 0.06f;
                 text += printed("%f;%f;%f,%f,%f,%f\n", roll * 0.0162f, 0.5f * grip, 0.05f * grip, 0.85f * grip, 0.1f * grip, 0.9f * grip);
                 ++grips;
             }
@@ -293,16 +297,19 @@ namespace DirtData
                 return false;
             // The second game writes the number of points below zero, and has a speed with each.
             const int written = static_cast<int>(get32(in, 0));
-            const size_t count = static_cast<size_t>(abs(written)), each = written < 0 ? 32 : 28;
-            for(size_t i = 0; i < count && 4 + (i + 1) * each <= in.size(); ++i)
+            size_t count = static_cast<size_t>(abs(written)), each = written < 0 ? 32 : 28, start = 4;
+            // Leadfoot has the kind of line, 2, before the number of points.
+            if(written == 2)
+                count = get32(in, 4), each = 32, start = 8;
+            for(size_t i = 0; i < count && start + (i + 1) * each <= in.size(); ++i)
             {
                 Point p;
                 for(int k = 0; k < 3; ++k)
                 {
-                    p.at[k] = getFloat(in, 4 + i * each + k * 4);
-                    p.way[k] = getFloat(in, 4 + i * each + 12 + k * 4);
+                    p.at[k] = getFloat(in, start + i * each + k * 4);
+                    p.way[k] = getFloat(in, start + i * each + 12 + k * 4);
                 }
-                p.wide = written < 0 ? getFloat(in, 4 + i * each + 28) : 1.0f;
+                p.wide = written < 0 ? getFloat(in, start + i * each + 28) : 1.0f;
                 out.push_back(p);
             }
             return out.size() > 2;
@@ -360,6 +367,9 @@ namespace DirtData
             return true;
         }
 
+        // Its buggies have one long gear, and start on a hill.
+        const float kLeadfootPull = 2.4f;
+
         bool makeCarSettings(const std::string& folder, Bytes& out)
         {
             std::string text;
@@ -394,7 +404,8 @@ namespace DirtData
                     turned[i] = 4.1f / (gears[i] * always);
             made += printed("rev ratio = {%f,%f,%f,%f}\n", turned[0], turned[1], turned[2], turned[3]);
             // In horsepower, or close to it: 250 of them pull as the usual car in Powerslide does.
-            made += printed("acceleration factor = %f\n", s.number("", "acceleration factor", 200.0f) * 0.000134f);
+            made += printed("acceleration factor = %f\n", s.number("", "acceleration factor", 200.0f) * tune().power *
+                (WiiFiles::game() == 2 ? kLeadfootPull : 1.0f));
             if(s.get("", "max travel fl") != "")
                 made += "max travel = " + s.get("", "max travel fl") + "\n";
             putTurned(out, made);
@@ -504,6 +515,23 @@ namespace DirtData
             }
             return true;
         }
+    }
+
+    const Tune& tune()
+    {
+        static Tune t = {0.000084f, 0.214f, 6.0f, 1.05f};
+        static bool asked = false;
+        if(!asked)
+        {
+            asked = true;
+            if(FILE* f = fopen("sd:/tune.txt", "rb"))
+            {
+                if(fscanf(f, "%f %f %f %f", &t.power, &t.grip, &t.slide, &t.roll) != 4)
+                    t.roll = 1.0f;
+                fclose(f);
+            }
+        }
+        return t;
     }
 
     void Settings::parse(const std::string& text)
@@ -690,13 +718,14 @@ namespace DirtData
             }
             else if(file == "laptrack.lpf")
                 ok = makeLapTrack(part[2], sMade);
-            else if(part[3] == "ai" && file.compare(0, 3, "rec") == 0)
+            else if(part[3] == "ai" && file.size() > 3 && file.compare(0, 3, "rec") == 0)
                 ok = makeLine(part[2], sMade);
             else if(part[3] == "record" && file.compare(0, 3, "car") == 0 && ends(file, ".phy") && atoi(file.c_str() + 3) < kMostCars)
             {
                 Settings s;
                 settings("data/tracks/" + part[2] + "/track.str", s);
-                ours = s.get("", "game") == "2";
+                // Some tracks of the second game have places from the middle of a race, spread round the whole lap.
+                ours = WiiFiles::game() == 1 || s.get("", "game") == "2";
                 ok = ours && makeGridPlace(part[2], atoi(file.c_str() + 3), sMade);
             }
             else

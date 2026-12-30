@@ -54,6 +54,17 @@ void LapUtils::setData( const std::vector<Ogre::Vector3>& pos,
         mSpline.addPoint(segment.posA);
         mSpline.addPoint(segment.posB);
     }
+    // How far round each point is. The files of these games do not say it the way Powerslide's do: whole stretches read as
+    // "at the finish", and cars there could not be put in order. So it is measured along the line itself.
+    {
+        Ogre::Real whole = 0.0f, sofar = 0.0f;
+        for(size_t q = 0; q < mLLTDataSegments.size(); ++q) whole += mLLTDataSegments[q].segmentLength;
+        for(size_t q = 0; q < mLLTDataSegments.size() && q < mWeights.size() && whole > 0.0f; ++q)
+        {
+            mWeights[q] = sofar / whole;
+            sofar += mLLTDataSegments[q].segmentLength;
+        }
+    }
     mPrevClosestSegmentInited = false;
     mPrevClosestSegmentIndex = 0;
 
@@ -105,7 +116,8 @@ void LapUtils::checkCheckPoints(const Ogre::Vector3& carPos, bool isSpeedCheatsU
     size_t segment = getClosestSegment(carPos, pointInLine);
 
     Ogre::Real distToStartPointInSegment = pointInLine.distance(mLLTDataSegments[segment].posA);
-    Ogre::Real frac = distToStartPointInSegment / mLLTDataSegments[segment].segmentLength;
+    Ogre::Real frac = mLLTDataSegments[segment].segmentLength > 0.0f ? distToStartPointInSegment / mLLTDataSegments[segment].segmentLength : 0.0f;
+    if(frac > 1.0f) frac = 1.0f;
 
     size_t nextSegment = segment + 1;
     size_t nextnextSegment = segment + 4;
@@ -121,7 +133,7 @@ void LapUtils::checkCheckPoints(const Ogre::Vector3& carPos, bool isSpeedCheatsU
     
     if(segment != 0)
     {
-        Ogre::Real nextLapPos = mWeights[segment] + (mWeights[nextSegment] - mWeights[segment]) * frac;
+        Ogre::Real nextLapPos = mWeights[segment] + ((nextSegment ? mWeights[nextSegment] : 1.0f) - mWeights[segment]) * frac;
         if(Ogre::Math::Abs(nextLapPos - mLapPosition) < 0.5f || nextLapPos < 0.2f || !mIsLapPosInited)
         {
             mLapPosition = nextLapPos;
@@ -253,7 +265,7 @@ void LapUtils::calcLapTime(size_t minIndex, bool isSpeedCheatsUsed)
         }
     }
 
-    if(mCurrentLap == 0 && minIndex == referenceIndexNewLap)
+    if(mCurrentLap == 0 && (minIndex == referenceIndexNewLap || (!mIsLuge && minIndex == 0)))
     {
         ++mCurrentLap;
     }

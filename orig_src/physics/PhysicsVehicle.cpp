@@ -122,6 +122,14 @@ void PhysicsVehicle::timeStep(const GameState& gameState)
 
     Ogre::Real velScale = mVehicleSetup.mVelocityScale * doGetVelocityScale();
 
+    // A jump goes some way up, but no knock from another car sends one into the sky.
+    {
+        const Ogre::Real highest = 70.0f;
+        const Ogre::Real most = mVehicleSetup.mChassisMass * Ogre::Math::Sqrt(2.0f * Ogre::Math::Abs(mVehicleSetup.mGravityVelocity) * highest);
+        if(mImpulseLinear.y > most)
+            mImpulseLinear.y = most;
+    }
+
     Ogre::Vector3 impulse(mImpulseLinear);
     impulse.z = -impulse.z;//original data is left hand
     Ogre::Real linearImpulseMod = impulse.length();

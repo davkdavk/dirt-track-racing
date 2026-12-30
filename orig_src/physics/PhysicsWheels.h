@@ -49,7 +49,16 @@ public:
     Ogre::Real getSuspensionHeight(size_t wheelIndex) const{return mSuspensionHeight[wheelIndex];}
     Ogre::Vector3 getSuspensionGlobal(size_t wheelIndex) const{return mWheelsSuspensionGlobal[wheelIndex];}
 
+    // How hard the tyres of an axle are used: 1 is as much as they can hold.
+    Ogre::Real getFrontSlip() const{return mFrontSlip;}
+    Ogre::Real getRearSlip() const{return mRearSlip;}
+    // 1 if steering more to the left makes the front tyres slide more, -1 to the right.
+    Ogre::Real getSlipSide() const{return mSlipSide;}
+    Ogre::Real getFrontGrip() const{return mFrontGrip;}
+
 private:
+
+    Ogre::Real mFrontSlip = 0.0f, mRearSlip = 0.0f, mSlipSide = 1.0f, mFrontGrip = 0.0f;
 
     Ogre::Real averageCollisionNormal(const Ogre::Vector3& matrixYColumn, size_t wheelIndex, Ogre::Vector3& averagedNormal) const;
 

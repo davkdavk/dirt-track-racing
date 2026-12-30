@@ -27,7 +27,7 @@ public:
     AIUtils();
     ~AIUtils(){}
 
-    void setAIData(const AIWhole& aiWhole, Ogre::SceneManager* sceneMgr, bool isDebugAI);
+    void setAIData(const AIWhole& aiWhole, Ogre::SceneManager* sceneMgr, bool isDebugAI, size_t slot);
 
     void performAICorrection(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup, Ogre::int32 afterStartCounter);
 
@@ -45,6 +45,10 @@ private:
 
     // For cars without a brain: round the track along the recorded line.
     void followLine(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup);
+    DirtBrain mBrain;
+    void useBrain(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup);
+    // Puts a car that has got nowhere for some time back on the line. True if it did.
+    bool rescue(PhysicsVehicleAI* physicsAICar, const GameState& gameState, const Ogre::Vector3& at, const Ogre::Vector3& place, const Ogre::Vector3& way);
     float mLane;
     unsigned int mStill;// for how many steps it has not got anywhere
 

@@ -63,7 +63,8 @@ void PhysicsVehicleAI::setLinearImpulseInc(const Ogre::Vector3& val)
 
 Ogre::Real PhysicsVehicleAI::doAdjustAISteering(Ogre::Real val)const
 {
-    return Ogre::Math::Pow(val * 1.0526316f, 1.2f);
+    // The drivers of these games give the angle itself. It is made 0.95 of this again.
+    return val * 1.0526316f;
 }
 
 Ogre::Real PhysicsVehicleAI::doGetVelocityScale()const

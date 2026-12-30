@@ -2,6 +2,7 @@
 #ifndef TOOLS_H
 #define TOOLS_H
 
+#include "../gamelogic/DirtBrain.h"
 #include "../includes/OgreInclude.h"
 #include "../includes/CommonIncludes.h"
 #include <set>
@@ -31,6 +32,12 @@ struct AIWhole
     float hack1;
     float hack2;
     float hackMultiplier;
+
+    // The drivers that came with these games, if there are any for this track.
+    DirtBrain::TrackPtr original;
+    float skill;
+    std::string kind;
+    AIWhole() : skill(1.0f) {}
 };
 
 struct Exclusion

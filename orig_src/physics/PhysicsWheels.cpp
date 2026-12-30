@@ -1,10 +1,19 @@
+#include <math.h>
 
 #include "PhysicsWheels.h"
+#include "../../wii_stubs/DirtData.h"
 
 #include "Physics.h"
 #include "PhysicsVehicle.h"
 #include "../mesh/StaticMeshProcesser.h"
 #include "../WiiProfile.h"
+
+// These games have friction where Powerslide has a curve of its own for each ground: as much as the ground holds, however
+// fast the tyre slides over it. Only the last bit before it stops is softened.
+static Ogre::Real friction(Ogre::Real sliding)
+{
+    return DirtData::tune().grip * (1.0f - expf(-sliding * 0.45f));
+}
 
 PhysicsWheels::PhysicsWheels(const InitialVehicleSetup& initialVehicleSetup, 
                         Physics* physics,
@@ -642,6 +651,7 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
     frontTraction += frontTractionDiff + breaks;
 
     size_t wheelsOnRoad = 0;
+    mFrontSlip = mRearSlip = mFrontGrip = 0.0f;
 
     for(int q = InitialVehicleSetup::mWheelsAmount - 1; q >= 0; --q)
     {
@@ -686,16 +696,28 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
             traction *= tractionScale;
 
             Ogre::Real velMod = velocity.length();
+            {
+                // The original has a limit of friction here, and this a curve of grip against sliding: the limit is
+                // where the curve is nearly as high as it gets.
+                const float used = velMod / DirtData::tune().slide * 0.5f;
+                (q >= 2 ? mFrontSlip : mRearSlip) += used;
+                if(q >= 2)
+                {
+                    const Ogre::Vector3 wheelRight = mWheelsAveragedNormal[q].crossProduct(velocityWithSteering);
+                    mSlipSide = mWheelsImpulseTangent[q].dotProduct(wheelRight) > 0.0f ? 1.0f : -1.0f;
+                    mFrontGrip += 0.555f * terrain.mLongtitudinalGripMultiplier;
+                }
+            }
             velocity.normalise();
 
-            Ogre::Real velocitySpline = mInitialVehicleSetup.mVelocitySpline[terrain.mVelocityIndex].getPoint(velMod);
+            Ogre::Real velocitySpline = friction(velMod);
 
             Ogre::Vector3 velocityProj = velocityWithSteering * velocityWithSteering.dotProduct(velocity);
             Ogre::Vector3 velocityProjDiff = velocity - velocityProj;
             //Ogre::Vector3 velocityProjWeight = (velocityProj * 6.0f - velocityProjDiff * -0.7f) * velMod;
 
-            Ogre::Real velocitySpline2 = mInitialVehicleSetup.mVelocitySpline[terrain.mVelocityIndex].getPoint(velocityProj.length() * velMod) * terrain.mLatitudinalGripMultiplier;
-            Ogre::Real velocitySpline3 = mInitialVehicleSetup.mVelocitySpline[terrain.mVelocityIndex].getPoint(velocityProjDiff.length() * velMod);
+            Ogre::Real velocitySpline2 = friction(velocityProj.length() * velMod) * terrain.mLatitudinalGripMultiplier;
+            Ogre::Real velocitySpline3 = friction(velocityProjDiff.length() * velMod);
 
             Ogre::Real velocitySplineWeight = terrain.mCombinedMultiplier * velocitySpline;
 
@@ -738,6 +760,12 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
             {
                 Ogre::Vector3 finalVelocity = velocityProjWeighted + velocityProjDiffWeight;
                 Ogre::Real finalVelocityDot = velocityWithSteering.dotProduct(finalVelocity);
+
+                // Soft ground holds a wheel back whatever it does. The first number of terrain.txt, as a force like the friction.
+                const Ogre::Real going = mWheelsImpulseTangent[q].length();
+                if(going > 0.01f)
+                    finalVelocity -= mWheelsImpulseTangent[q] * (terrain.mRollResistance / 0.0162f * DirtData::tune().roll *
+                        suspensionTractionSpline * std::min(going, 1.0f) / going);
 
                 if(q >= 2)//front
                 {

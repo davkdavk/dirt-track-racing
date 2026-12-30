@@ -10,6 +10,8 @@
 #include "../pscar/PSAICar.h"
 
 #include "../physics/PhysicsVehicleAI.h"
+#include "../mesh/StaticMeshProcesser.h"
+#include "../../wii_stubs/DirtData.h"
 
 #include "../physics/InitialVehicleSetup.h"
 
@@ -21,7 +23,7 @@ AIUtils::AIUtils() :
 {
 }
 
-void AIUtils::setAIData(const AIWhole& aiWhole, Ogre::SceneManager* sceneMgr, bool isDebugAI)
+void AIUtils::setAIData(const AIWhole& aiWhole, Ogre::SceneManager* sceneMgr, bool isDebugAI, size_t slot)
 {
     mAIWhole = aiWhole;
     mIsPrevClosestSplineIndexInited = false;
@@ -32,6 +34,10 @@ void AIUtils::setAIData(const AIWhole& aiWhole, Ogre::SceneManager* sceneMgr, bo
     mPrevPos = Ogre::Vector3::ZERO;
     mTimerAIStuck.reset();
     mIsReverseEnabled = false;
+    mStill = 0;
+    mBrain.start(aiWhole.original, slot, aiWhole.skill, aiWhole.kind);
+    if(mBrain.ready())
+        mAIWhole.aiImpulseScale = mBrain.power();
 
     //original data is left hand, convert for AI
     for(size_t q = 0; q < aiWhole.aiData.size(); ++q)
@@ -54,7 +60,10 @@ void AIUtils::performAICorrection(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar
         // No brain for this one: it follows the line.
         if(!gameState.getRaceStarted())
             return;
-        followLine(aiCar, physicsAICar, gameState, initialVehicleSetup);
+        if(mBrain.ready())
+            useBrain(aiCar, physicsAICar, gameState, initialVehicleSetup);
+        else
+            followLine(aiCar, physicsAICar, gameState, initialVehicleSetup);
         return;
     }
 
@@ -139,6 +148,107 @@ void AIUtils::performAICorrection(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar
     }
 }
 
+bool AIUtils::rescue(PhysicsVehicleAI* physicsAICar, const GameState& gameState, const Ogre::Vector3& at, const Ogre::Vector3& place, const Ogre::Vector3& way)
+{
+    if(!gameState.getRaceStarted() || at.squaredDistance(mPrevPos) > 15.0f * 15.0f)
+    {
+        mPrevPos = at;
+        mStill = 0;
+        return false;
+    }
+    if(++mStill <= 170 || way.squaredLength() < 0.001f)
+        return false;
+    // Not on top of anybody.
+    for(size_t q = 0; q <= gameState.getAICountInRace(); ++q)
+    {
+        const PhysicsVehicle* const other = q == 0 ? gameState.getPlayerCar().getPhysicsVehicle() : gameState.getAICar(q - 1).getPhysicsVehicle();
+        if(!other || other == physicsAICar)
+            continue;
+        Ogre::Vector3 there = other->getVehicleSetup().mCarGlobalPos;
+        there.z = -there.z;
+        if(there.squaredDistance(place) < 35.0f * 35.0f)
+            return false;
+    }
+    Ogre::Quaternion spin;
+    spin.FromAngleAxis(Ogre::Radian(atan2(-way.x, way.z)), Ogre::Vector3::UNIT_Y);
+    physicsAICar->repositionTo(Ogre::Vector3(place.x, place.y + 3.0f, -place.z), spin);
+    mPrevPos = place;
+    mStill = 0;
+    return true;
+}
+
+namespace
+{
+    // As the original's data has it: left hand.
+    DirtBrain::Body bodyOf(const PhysicsVehicle& vehicle)
+    {
+        const InitialVehicleSetup& setup = vehicle.getVehicleSetup();
+        DirtBrain::Body b;
+        b.position = setup.mCarGlobalPos;
+        b.position.z = -b.position.z;
+        Ogre::Matrix3 r;
+        setup.mCarRot.ToRotationMatrix(r);
+        b.right = Ogre::Vector3(r[0][0], r[1][0], -r[2][0]);
+        b.up = Ogre::Vector3(r[0][1], r[1][1], -r[2][1]);
+        b.forward = Ogre::Vector3(-r[0][2], -r[1][2], r[2][2]);
+        b.impulse = vehicle.getLinearImpulse();
+        b.inverseMass = setup.mChassisInvMass;
+        return b;
+    }
+}
+
+void AIUtils::useBrain(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup)
+{
+    DirtBrain::Senses s;
+    s.car = bodyOf(*physicsAICar);
+    DirtBrain::Body others[GameState::mRaceGridCarsMax];
+    s.othersCount = 0;
+    for(size_t q = 0; q <= gameState.getAICountInRace() && s.othersCount < GameState::mRaceGridCarsMax; ++q)
+    {
+        const PhysicsVehicle* const other = q == 0 ? gameState.getPlayerCar().getPhysicsVehicle() : gameState.getAICar(q - 1).getPhysicsVehicle();
+        if(other && other != physicsAICar)
+            others[s.othersCount++] = bodyOf(*other);
+    }
+    s.others = others;
+    const PhysicsWheels& wheels = physicsAICar->getWheels();
+    s.frontSlip = wheels.getFrontSlip();
+    s.rearSlip = wheels.getRearSlip();
+    s.slipSide = wheels.getSlipSide();
+    s.grip = wheels.getFrontGrip();
+    s.power = initialVehicleSetup.mAccelerationFactor / DirtData::tune().power;// back to what the game's file says
+    s.wallDepth = 0.0f;
+    if(mBrain.wantsFeeler())
+    {
+        const Ogre::Vector3 start = s.car.position + s.car.up, way = DirtBrain::feeler(s.car);
+        Ogre::Vector3 hit;
+        short part, triangle;
+        if(physicsAICar->getTrack().performPointCollisionDetection(Ogre::Ray(start, way), hit, part, triangle))
+            s.wallDepth = (start + way - hit).length();
+    }
+
+    Ogre::Vector3 place, way;
+    if(mBrain.place(place, way) && rescue(physicsAICar, gameState, s.car.position, place, way))
+    {
+        mBrain.placed();
+        return;
+    }
+    DirtBrain::Controls c = mBrain.drive(s);
+    // The nets steer by where the car is going, and a car that has spun and stopped goes nowhere. So it is turned back
+    // up the track first.
+    if(mStill > 90)
+    {
+        const Ogre::Vector3 to = place + way * 45.0f - s.car.position;
+        const float angle = atan2f(to.dotProduct(s.car.right), to.dotProduct(s.car.forward));
+        c.steering = Ogre::Math::Clamp(-angle * 1.5f, -0.9f, 0.9f);
+        c.throttle = fabsf(angle) < 0.7f ? 1.0f : 0.7f;
+        c.brake = 0.0f;
+    }
+    physicsAICar->setSteering(c.steering);
+    physicsAICar->setAcceleration(c.throttle);
+    physicsAICar->setBreaks(c.brake);
+    aiCar->setAcceleration(c.throttle > 0.0f);// for particles
+}
+
 void AIUtils::followLine(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup)
 {
     const std::vector<AIData>& line = mAIWhole.aiData;
@@ -217,33 +327,9 @@ void AIUtils::followLine(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const G
     }
     mLane += Ogre::Math::Clamp(want - mLane, -0.25f, 0.25f);
 
-    // One that is wedged or on its roof is put back where it left the track, once there is room.
-    if(!gameState.getRaceStarted() || at.squaredDistance(mPrevPos) > 15.0f * 15.0f)
-    {
-        mPrevPos = at;
-        mStill = 0;
-    }
-    else if(++mStill > 240)
-    {
-        const Ogre::Vector3 d = line[(segment + 1) % count].pos - line[segment].pos;
-        const Ogre::Vector3 place = line[segment].pos + d * bestPart;
-        bool room = d.squaredLength() > 0.001f;
-        for(size_t q = 0; q < others; ++q)
-            if(cars[q] && cars[q] != physicsAICar)
-            {
-                Ogre::Vector3 there = cars[q]->getVehicleSetup().mCarGlobalPos;
-                there.z = -there.z;
-                room = room && there.squaredDistance(place) > 35.0f * 35.0f;
-            }
-        if(room)
-        {
-            Ogre::Quaternion spin;
-            spin.FromAngleAxis(Ogre::Radian(atan2(-d.x, d.z)), Ogre::Vector3::UNIT_Y);
-            physicsAICar->repositionTo(Ogre::Vector3(place.x, place.y + 3.0f, -place.z), spin);
-            mStill = 0;
-            return;
-        }
-    }
+    const Ogre::Vector3 step = line[(segment + 1) % count].pos - line[segment].pos;
+    if(rescue(physicsAICar, gameState, at, line[segment].pos + step * bestPart, step))
+        return;
 
     const Ogre::Vector3 to = near + side * mLane - at;
     const float angle = atan2(to.dotProduct(right), to.dotProduct(forward));

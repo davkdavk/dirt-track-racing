@@ -30,9 +30,9 @@
 #endif
 // Shown under the title, so that there is no doubt which one is running. Goes up with every one handed out.
 #if defined(X360)
-#define VERSION "TEST 2"
+#define VERSION "TEST 3"
 #else
-#define VERSION "BUILD 1"
+#define VERSION "BUILD 2"
 #endif
 #if defined(X360)
 #include <xsdk/xam.h>
@@ -597,11 +597,11 @@ namespace WiiFrontEnd
             panel("LapTimes", 2, x, y);
             const size_t from = sLapTimes.size() > 3 ? sLapTimes.size() - 3 : 0;
             for(size_t row = 0; row < 3; ++row)
-                text(Big, x + 9.0f * k, y + (28.0f + 23.0f * row) * k, 15.0f * k, panelClock(from + row < sLapTimes.size() ? sLapTimes[from + row] : 0.0f), kWhite);
-            text(Big, x + 9.0f * k, y + 98.0f * k, 15.0f * k,
+                text(Big, x + 9.0f * k, y + (29.0f + 23.0f * row) * k, 20.0f * k, panelClock(from + row < sLapTimes.size() ? sLapTimes[from + row] : 0.0f), kWhite);
+            text(Big, x + 9.0f * k, y + 99.0f * k, 20.0f * k,
                 panelClock(!gs.getRaceStarted() ? 0.0f : gs.getRaceFinished() ? lap.getLastLapTime() : lap.getLapTime()), live);
             panel("SplitTime", 0, x, y);
-            text(Big, x + 9.0f * k, y + 28.0f * k, 15.0f * k, (sSplit < 0.0f ? "-" : sSplit > 0.0f ? "+" : "") + panelClock(fabsf(sSplit)), live);
+            text(Big, x + 9.0f * k, y + 29.0f * k, 20.0f * k, (sSplit < 0.0f ? "-" : sSplit > 0.0f ? "+" : "") + panelClock(fabsf(sSplit)), live);
 
             panel("Tacho", 1, x, y);
             const PSCarEngine& engine = vehicle.getCarEngine();
@@ -1616,6 +1616,9 @@ namespace WiiFrontEnd
     {
         const WiiInput::Controls in = readControls(false);
         const bool online = sMode == ModeRaceMulti;
+        // Nothing is counted before the start, and the player starts from the back.
+        if(position < 1)
+            position = cars;
         WiiUI::begin();
 #if defined(POWERSLIDE_ONLINE)
         if(online)
