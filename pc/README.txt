@@ -1,11 +1,10 @@
 DIRT TRACK RACING for Windows and Linux (test 3)
-Dirt Track Racing, Dirt Track Racing 2 and Leadfoot in one program.
+Dirt Track Racing and Dirt Track Racing 2 in one program.
 
 1. Unzip it to a folder of its own, not into the game's.
 2. No game files are in here. Copy them from your own copies, for the games that you have:
      dtr1    data.pf, min.pf, store.pf and patch.pf of Dirt Track Racing
      dtr2    data.pf, min.pf and store.pf of Dirt Track Racing 2
-     leadfoot    data.pf, min.pf and store.pf of Leadfoot
 3. Start DirtTrack.exe (Windows) or DirtTrack (Linux).
    LEFT and RIGHT on the first menu change the game.
 
