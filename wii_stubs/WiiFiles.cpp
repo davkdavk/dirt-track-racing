@@ -23,6 +23,18 @@ namespace WiiFiles
         const char* const kLast = "sd:/dirttrack/last_game.txt";
         const size_t kNone = 0xFFFFFFFFu;
 
+#if defined(PC)
+        int openToRead(const std::string& path) { return pc::openToRead(path.c_str()); }
+        bool exists(const std::string& path) { return pc::exists(path.c_str()); }
+#else
+        int openToRead(const std::string& path) { return ::open(path.c_str(), O_RDONLY); }
+        bool exists(const std::string& path)
+        {
+            struct stat info;
+            return ::stat(path.c_str(), &info) == 0;
+        }
+#endif
+
         struct Entry
         {
             size_t name;// in sNames
@@ -233,7 +245,7 @@ namespace WiiFiles
             bool all = true;
             for(int pack = 0; pack < kPackCount; ++pack)
             {
-                sPack[pack] = ::open((std::string(kFolders[game]) + kPacks[pack]).c_str(), O_RDONLY);
+                sPack[pack] = openToRead(std::string(kFolders[game]) + kPacks[pack]);
                 if(sPack[pack] >= 0 && !addPack(pack))
                 {
                     WiiDebugLog("[FILES] fail: %s cannot be read\n", kPacks[pack]);
@@ -284,8 +296,7 @@ namespace WiiFiles
     {
         for(int pack = kNeeded; pack < kPackCount; ++pack)
         {
-            struct stat info;
-            if(::stat((std::string(kFolders[game]) + kPacks[pack]).c_str(), &info) != 0)
+            if(!exists(std::string(kFolders[game]) + kPacks[pack]))
                 return false;
         }
         return true;
@@ -326,8 +337,7 @@ namespace WiiFiles
             return std::string();
         for(int pack = kNeeded; pack < kPackCount; ++pack)
         {
-            struct stat info;
-            if(::stat((std::string(kFolders[0]) + kPacks[pack]).c_str(), &info) != 0)
+            if(!exists(std::string(kFolders[0]) + kPacks[pack]))
                 return kPacks[pack];
         }
         return "data.pf";

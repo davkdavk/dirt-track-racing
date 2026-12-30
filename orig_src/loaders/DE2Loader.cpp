@@ -12,10 +12,16 @@ namespace DE2
 #if defined(WII) || defined(__wii__)
     static inline Ogre::uint32 bswap32(Ogre::uint32 v)
     {
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+        return v;
+#endif
         return __builtin_bswap32(v);
     }
     static inline Ogre::uint16 bswap16(Ogre::uint16 v)
     {
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+        return v;
+#endif
         return __builtin_bswap16(v);
     }
 #endif

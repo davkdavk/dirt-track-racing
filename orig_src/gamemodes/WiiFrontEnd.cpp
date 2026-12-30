@@ -29,14 +29,25 @@
 #include "../multiplayer/MultiplayerControllerSlave.h"
 #endif
 // Shown under the title, so that there is no doubt which one is running. Goes up with every one handed out.
-#if defined(X360)
+#if defined(PC)
+#define VERSION "PC TEST 1"
+#elif defined(X360)
 #define VERSION "TEST 5"
 #else
 #define VERSION "BUILD 4"
 #endif
 #if defined(X360)
-#include <xsdk/xam.h>
 #include "../../x360/xenos_video.h"
+#endif
+#if defined(PC)
+#include "../../pc/pc.h"
+#define PICK "ENTER: PICK"
+#define GO_BACK "ESC: BACK"
+#define TO_QUIT "PRESS ENTER TO QUIT"
+#define WHERE_1 "Copy these from the PC game into the folder dtr1, beside this program:"
+#define WHERE_2 "The game files are not complete."
+#elif defined(X360)
+#include <xsdk/xam.h>
 #define PICK "A: PICK"
 #define GO_BACK "B: BACK"
 #define TO_QUIT "PRESS A TO QUIT"

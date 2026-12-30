@@ -206,9 +206,19 @@ static void halveRGBA(std::vector<u8>& rgba, unsigned int& w, unsigned int& h)
     h = nh;
 }
 
+// GX, and what takes its place, reads a texel's high byte first.
+static u16 forGX(u16 v)
+{
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    return static_cast<u16>(v << 8 | v >> 8);
+#else
+    return v;
+#endif
+}
+
 // Writes all levels one after another, each in 4x4 blocks, as GX reads them.
-// A block is 32 bytes of RGB565, or with alpha 32 bytes of AR pairs and then 32 of GB pairs.
-static void buildMipChain(u16* dest, unsigned int w, unsigned int h, unsigned int levels, bool withAlpha, const unsigned char* src, Ogre::PixelFormat srcFmt)
+// A block is 32 bytes of RGB565, or if wide 32 bytes of AR pairs and then 32 of GB pairs.
+static void buildMipChain(u16* dest, unsigned int w, unsigned int h, unsigned int levels, bool wide, bool withAlpha, const unsigned char* src, Ogre::PixelFormat srcFmt)
 {
     std::vector<u8> rgba(static_cast<size_t>(w) * h * 4u);
     for(unsigned int y = 0; y < h; ++y)
@@ -235,15 +245,15 @@ static void buildMipChain(u16* dest, unsigned int w, unsigned int h, unsigned in
                     const unsigned int sx = (tileX + (i & 3u)) % w;
                     const unsigned int sy = (tileY + (i >> 2)) % h;
                     const u8* texel = &rgba[(static_cast<size_t>(sy) * w + sx) * 4u];
-                    if(withAlpha)
+                    if(wide)
                     {
-                        dest[i] = static_cast<u16>((texel[3] << 8) | texel[0]);
-                        dest[i + 16u] = static_cast<u16>((texel[1] << 8) | texel[2]);
+                        dest[i] = forGX(static_cast<u16>((texel[3] << 8) | texel[0]));
+                        dest[i + 16u] = forGX(static_cast<u16>((texel[1] << 8) | texel[2]));
                     }
                     else
-                        dest[i] = packRGB565(texel[0], texel[1], texel[2]);
+                        dest[i] = forGX(packRGB565(texel[0], texel[1], texel[2]));
                 }
-                dest += withAlpha ? 32u : 16u;
+                dest += wide ? 32u : 16u;
             }
     }
 }
@@ -276,7 +286,7 @@ static void buildTiledTextureRGB565(u16* dest, unsigned int width, unsigned int 
                 for(unsigned int x = 0; x < 4u; ++x)
                 {
                     const unsigned int sx = (tileX + x < width) ? (tileX + x) : (width - 1u);
-                    *dest++ = sampleTextureRGB565(src, width, sx, sy, srcFmt);
+                    *dest++ = forGX(sampleTextureRGB565(src, width, sx, sy, srcFmt));
                 }
             }
         }
@@ -1373,7 +1383,14 @@ namespace WiiGX
                 continue;
             const unsigned int w = tex->getWidth();
             const unsigned int h = tex->getHeight();
-            if(w > 1024u || h > 1024u)
+#if defined(PC)
+            const bool allColours = true;// there is room for them
+            const unsigned int kLargest = 4096u;
+#else
+            const bool allColours = false;
+            const unsigned int kLargest = 1024u;
+#endif
+            if(w > kLargest || h > kLargest)
             {
                 WiiDebugLog("[GXTEX] '%s' is %ux%u, GX allows at most 1024\n", candidates[i].c_str(), w, h);
                 continue;
@@ -1391,17 +1408,18 @@ namespace WiiGX
                     texels += mipLevelTexels(lw, lh);
                 }
             result->withAlpha = powerOfTwo && hasAlpha(*tex.get());
-            const size_t perTexel = result->withAlpha ? 2u : 1u;
+            const bool wide = result->withAlpha || allColours;
+            const size_t perTexel = wide ? 2u : 1u;
             result->pixels.resize(texels * perTexel);
-            if(powerOfTwo)
-                buildMipChain(&result->pixels[0], w, h, levels, result->withAlpha, tex->getRawData(), tex->getFormat());
+            if(powerOfTwo || wide)
+                buildMipChain(&result->pixels[0], w, h, levels, wide, result->withAlpha, tex->getRawData(), tex->getFormat());
             else
                 buildTiledTextureRGB565(&result->pixels[0], w, h, tex->getRawData(), tex->getFormat());
             DCFlushRange(&result->pixels[0], result->pixels.size() * sizeof(u16));
             mTextureBytes += static_cast<u32>(result->pixels.size() * sizeof(u16));
             mMipBytes += static_cast<u32>((texels - mipLevelTexels(w, h)) * perTexel * sizeof(u16));
             const u8 wrap = (clamp || !powerOfTwo) ? GX_CLAMP : GX_REPEAT;
-            GX_InitTexObj(&result->object, &result->pixels[0], w, h, result->withAlpha ? GX_TF_RGBA8 : GX_TF_RGB565, wrap, wrap, levels > 1u ? GX_TRUE : GX_FALSE);
+            GX_InitTexObj(&result->object, &result->pixels[0], w, h, wide ? GX_TF_RGBA8 : GX_TF_RGB565, wrap, wrap, levels > 1u ? GX_TRUE : GX_FALSE);
             if(levels > 1u)
                 // The road is seen at a flat angle, where GX picks too small a size: the bias keeps
                 // it sharp. More samples (GX_ANISO_2) look a little better but double the drawing time.

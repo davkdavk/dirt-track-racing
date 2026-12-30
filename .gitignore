@@ -11,3 +11,4 @@ Thumbs.db
 
 *.deb
 x360/x360_build/
+pc/*_build/
