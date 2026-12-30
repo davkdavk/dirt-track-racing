@@ -437,8 +437,8 @@ void LLTLoader::load(GameState& gameState, Ogre::SceneManager* sceneMgr, bool is
 
         //if(endendFound)
         {
-            //EU assets error
-            std::sort(track.begin() + 1, track.end(), [](const TrackPoint& tp1, const TrackPoint& tp2) { return tp1.weight < tp2.weight; });
+            //EU assets error. Points of the same weight stay as they came: the tracks made from Dirt Track Racing have only one.
+            std::stable_sort(track.begin() + 1, track.end(), [](const TrackPoint& tp1, const TrackPoint& tp2) { return tp1.weight < tp2.weight; });
 
             if(gameState.isMineshaftedTrack())
             {

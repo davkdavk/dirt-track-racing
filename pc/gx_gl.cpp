@@ -127,6 +127,12 @@ namespace
     struct { std::vector<Vertex> vertices; Box box; } sPending;
 
     XenosVideo::Load sLoad;
+#if defined(PC_FAST)
+    u64 sFast = 100;
+    bool shown() { return sFast % 30u == 29u; }
+#else
+    bool shown() { return true; }
+#endif
 
     int sMostSamples = 0;
     f32 sMostAnisotropy = 1.0f;
@@ -190,6 +196,11 @@ namespace
         if(!sDrawing)
             return;
         flushPending();
+#if defined(PC_FAST)
+        sDrawing = false;
+        if(++sFast % 30u)
+            return;
+#endif
         const int x = (sWindowWidth - static_cast<int>(sWidth)) / 2, y = (sWindowHeight - static_cast<int>(sHeight)) / 2;
         gl::glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
         gl::glDisable(GL_SCISSOR_TEST);
@@ -200,6 +211,9 @@ namespace
         pcSavePicture(sWindowWidth, sWindowHeight);
         const u64 before = gettime();
         SDL_GL_SwapWindow(sWindow);
+#if defined(PC_FAST)
+        return;
+#endif
         // The game takes one step a frame, 60 a second, whatever the screen does. With a screen that does 60 itself, this
         // only holds back one that does not wait for it.
         u64 now = gettime();
@@ -534,7 +548,7 @@ namespace
         std::vector<Vertex>& v = sPending.vertices;
         u32 top, bottom;
         f32 nearest;
-        if(!v.empty() && sDrawing && onScreen(sPending.box, top, bottom, nearest))
+        if(!v.empty() && sDrawing && shown() && onScreen(sPending.box, top, bottom, nearest))
         {
             useArray(sLooseArray);
             gl::glBindBuffer(GL_ARRAY_BUFFER, sLooseBuffer);
@@ -577,6 +591,8 @@ namespace
 
     void drawList(const List& list)
     {
+        if(!shown())
+            return;
         const bool looks = looksForShadows();
         if(!prepare(looks && sState.lit))
             return;
@@ -1239,11 +1255,24 @@ void GX_FreeTexObj(GXTexObj* object)
 
 void VIDEO_WaitVSync(void)
 {
+#if defined(PC_FAST)
+    ++sFast;
+    return;
+#endif
     const u32 now = sOpen ? XenosVideo::retraces() : 0;
     for(int ms = 0; ms < 20 && (!sOpen || XenosVideo::retraces() == now); ++ms)
         SDL_Delay(1);
 }
 
+#if defined(PC_FAST)
+// For tests: time goes by the pictures drawn, as fast as they come, and only one in 30 is really drawn.
+u64 gettime(void)
+{
+    static u64 calls = 0;
+    return sFast * 16667u + std::min<u64>(++calls % 1000, 900);
+}
+#define gettime realTime
+#endif
 u64 gettime(void)
 {
     static const u64 rate = SDL_GetPerformanceFrequency();

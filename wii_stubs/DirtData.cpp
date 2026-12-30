@@ -330,7 +330,7 @@ namespace DirtData
             const size_t quarter = std::max<size_t>(1, p.size() / 4);
             for(size_t i = 0; i < p.size(); ++i)
             {
-                add32(out, i % quarter == 0 ? 1 : 0);// passed in turn, so that nobody cuts across
+                add32(out, i % quarter == 0 && i / quarter < 4 ? 1 : 0);// passed in turn, so that nobody cuts across
                 for(int k = 0; k < 3; ++k)
                     addFloat(out, p[i].at[k]);
                 addFloat(out, 1.0f);

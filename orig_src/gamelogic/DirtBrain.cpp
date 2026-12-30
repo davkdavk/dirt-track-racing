@@ -31,6 +31,7 @@ struct DirtBrain::Track
     std::vector<DirtBrainNet> nets;// one for each place on the grid
     float reach, reachSlow;// the two numbers after the list in select.txt
     float raceSkill, pureSkill, productionSkill;
+    float edgeSide;// 1 if the inside edge, line 3, is on the left of who drives, -1 if on the right
 };
 
 namespace
@@ -150,6 +151,24 @@ DirtBrain::TrackPtr DirtBrain::load(const std::string& name)
     }
     if(track->lines[0].points.size() < 3)
         return TrackPtr();
+    // Some of Leadfoot's tracks have the edge on the right. The line that everybody drives is inside of it either way.
+    track->edgeSide = 1.0f;
+    const std::vector<DirtBrainPoint>& edge = track->lines[3].points;
+    if(edge.size() > 3)
+    {
+        int over = 0;
+        for(const DirtBrainPoint& p : track->lines[0].points)
+        {
+            const DirtBrainPoint* nearest = &edge[0];
+            for(const DirtBrainPoint& e : edge)
+                if(e.position.squaredDistance(p.position) < nearest->position.squaredDistance(p.position))
+                    nearest = &e;
+            const Ogre::Vector3 to = nearest->position - p.position;
+            over += to.x * nearest->tangent.z - nearest->tangent.x * to.z > 0.0f ? 1 : -1;
+        }
+        if(over > 0)
+            track->edgeSide = -1.0f;
+    }
 
     std::vector<unsigned char> list;
     if(WiiFiles::game() == 2)
@@ -674,15 +693,15 @@ DirtBrain::Controls DirtBrain::drive(const Senses& s)
         between(edge, mPlace[3], car.position, from, part);
         const Ahead here = at(edge, from, part, unused, unusedToo);
         const Ogre::Vector3 to = here.position - car.position;
-        const float deep = to.x * here.tangent.z - here.tangent.x * to.z;
+        const float hand = mTrack->edgeSide, deep = (to.x * here.tangent.z - here.tangent.x * to.z) * hand;
         if(deep > 0.0f && (second || to.squaredLength() < 3600.0f))
         {
-            inside = std::min((std::max(here.tangent.x * car.impulse.z - here.tangent.z * car.impulse.x, 0.0f) * 0.015f + 0.01f) * deep, 0.75f);
-            controls.push = Ogre::Vector3(here.tangent.z, 0.0f, -here.tangent.x) * (inside * 2.0f);
+            inside = std::min((std::max((here.tangent.x * car.impulse.z - here.tangent.z * car.impulse.x) * hand, 0.0f) * 0.015f + 0.01f) * deep, 0.75f);
+            controls.push = Ogre::Vector3(here.tangent.z, 0.0f, -here.tangent.x) * (inside * 2.0f * hand);
             mHoldBack = std::max(mHoldBack, inside);
         }
     }
-    steering += mWallSteer + back + (inside > 0.0f ? -inside : mAside);
+    steering += mWallSteer + back + (inside > 0.0f ? -inside * mTrack->edgeSide : mAside);
     throttle -= mHoldBack;
     mHoldBack = 0.0f;
     if(second)

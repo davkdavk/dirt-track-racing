@@ -4,6 +4,8 @@
 
 #include "../tools/OgreTools.h"
 
+#include <algorithm>
+
 LapUtils::LapUtils() : 
     mIsDebugLLT(false),
     mTotalTime(0.0f), mLastLapTime(0.0f), mLapTime(0.0f), mBestLapTime(0.0f),
@@ -207,25 +209,21 @@ void LapUtils::calcLapTime(size_t minIndex, bool isSpeedCheatsUsed)
 
     mLapTime = mLapTimer.getMilliseconds() / 1000.0f;
 
+    // A checkpoint stands for all of the track up to the next one, as a car can be nearest to one stretch and then to the
+    // next but one. They count in turn only, so nobody gains by turning round or cutting across.
+    size_t sector = minIndex;
+    while(sector > 0 && !mIsCheckpoints[sector])
+        --sector;
     bool previousPassed = true;
-
-    if(minIndex > 0)
-    {
-        for(size_t q = 0; q < minIndex - 1; ++q)
-        {
-            if(mIsCheckpoints[q])
-            {
-                if(!mIsPassed[q])
-                {
-                    previousPassed = false;
-                    break;
-                }
-            }
-        }
-    }
-
-    if(previousPassed)
-        mIsPassed[minIndex] = true;
+    for(size_t q = 0; q < sector; ++q)
+        if(mIsCheckpoints[q] && !mIsPassed[q])
+            previousPassed = false;
+    // The first is passed by crossing the line, which ends the lap before.
+    const bool isFirst = sector == 0;
+    if(isFirst && mCurrentLap == 0)
+        ++mCurrentLap;
+    if(isFirst || previousPassed)
+        mIsPassed[sector] = true;
 
     bool isAllPassed = true;
 
@@ -241,9 +239,10 @@ void LapUtils::calcLapTime(size_t minIndex, bool isSpeedCheatsUsed)
         }
     }
 
-    if(isAllPassed && minIndex == referenceIndex)
+    if(isAllPassed && (mIsLuge ? minIndex == referenceIndex : isFirst))
     {
         std::fill(mIsPassed.begin(), mIsPassed.end(), false);
+        mIsPassed[sector] = true;
 
         mLapTimer.reset();
         mAfterFinishLinePassTimer.reset();
@@ -265,7 +264,7 @@ void LapUtils::calcLapTime(size_t minIndex, bool isSpeedCheatsUsed)
         }
     }
 
-    if(mCurrentLap == 0 && (minIndex == referenceIndexNewLap || (!mIsLuge && minIndex == 0)))
+    if(mCurrentLap == 0 && minIndex == referenceIndexNewLap)
     {
         ++mCurrentLap;
     }
@@ -324,43 +323,21 @@ size_t LapUtils::getRelativeClosestSegment(const Ogre::Vector3& carPos)
     if(mLLTDataSegments.empty())
         return 0;
 
+    // Two either way: with the nearest neighbour only, a car that cuts a sharp bend stays behind on its way in.
+    const size_t count = mLLTDataSegments.size(), reach = std::min<size_t>(2, (count - 1) / 2);
     size_t ret = mPrevClosestSegmentIndex;
-
-    size_t indexCur = mPrevClosestSegmentIndex;
-    size_t indexNext = mPrevClosestSegmentIndex + 1;
-    size_t indexPrev = mPrevClosestSegmentIndex - 1;
-
-    if(indexNext >= mLLTDataSegments.size()) indexNext = 0;
-    if(indexCur == 0) indexPrev = mLLTDataSegments.size() - 1;
-
-    float distCur = carPos.squaredDistance(ProjectPointOnLine(carPos, mLLTDataSegments[indexCur].posA, mLLTDataSegments[indexCur].posB));
-    float distNext = carPos.squaredDistance(ProjectPointOnLine(carPos, mLLTDataSegments[indexNext].posA, mLLTDataSegments[indexNext].posB));
-    float distPrev = carPos.squaredDistance(ProjectPointOnLine(carPos, mLLTDataSegments[indexPrev].posA, mLLTDataSegments[indexPrev].posB));
-
-    if(distNext > distCur)
+    float best = carPos.squaredDistance(ProjectPointOnLine(carPos, mLLTDataSegments[ret].posA, mLLTDataSegments[ret].posB));
+    for(size_t step = 1; step <= reach; ++step)
     {
-        while(distPrev < distCur)
+        const size_t both[2] = {(mPrevClosestSegmentIndex + step) % count, (mPrevClosestSegmentIndex + count - step) % count};
+        for(size_t q = 0; q < 2; ++q)
         {
-            distCur = distPrev;
-            ret = indexPrev;
-            
-            if(indexPrev == 0) indexPrev = mLLTDataSegments.size() - 1;
-            else --indexPrev;
-
-            distPrev = carPos.squaredDistance(ProjectPointOnLine(carPos, mLLTDataSegments[indexPrev].posA, mLLTDataSegments[indexPrev].posB));
-        }
-    }
-    else
-    {
-        while(distNext < distCur)
-        {
-            distCur = distNext;
-            ret = indexNext;
-            
-            ++indexNext;
-            if(indexNext >= mLLTDataSegments.size()) indexNext = 0;
-
-            distNext = carPos.squaredDistance(ProjectPointOnLine(carPos, mLLTDataSegments[indexNext].posA, mLLTDataSegments[indexNext].posB));
+            const float dist = carPos.squaredDistance(ProjectPointOnLine(carPos, mLLTDataSegments[both[q]].posA, mLLTDataSegments[both[q]].posB));
+            if(dist < best)
+            {
+                best = dist;
+                ret = both[q];
+            }
         }
     }
 
