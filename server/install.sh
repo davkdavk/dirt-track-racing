@@ -27,6 +27,8 @@ mkdir -p "$PLACE"
 cp "$HERE/dirttrack_server.py" "$PLACE/"
 # An update leaves the settings alone.
 [ -f "$PLACE/server.ini" ] || cp "$HERE/server.ini" "$PLACE/"
+# Leadfoot came later. Only where the list of games was never changed.
+sed -i 's/^games = dtr1, dtr2$/games = dtr1, dtr2, leadfoot/' "$PLACE/server.ini"
 chmod 755 "$PLACE"
 chmod 644 "$PLACE/dirttrack_server.py" "$PLACE/server.ini"
 
