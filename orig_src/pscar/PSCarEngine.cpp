@@ -1,3 +1,5 @@
+#include <math.h>
+#include <algorithm>
 
 #include "PSCarEngine.h"
 
@@ -43,7 +45,7 @@ void PSCarEngine::initAdvancedAutoGearBox()
     {
         mChangeDown[q + 1] = 6500.0f;
         mChangeUp[q] = 7500.0f;
-        mGearRatio[q] = 0.3f + 0.7f * static_cast<float>(q) / static_cast<float>(mGearCount - 1);
+        mGearRatio[q] = 1.0f / (0.3f + 0.7f * static_cast<float>(q) / static_cast<float>(mGearCount - 1));
     }
 }
 
@@ -59,11 +61,11 @@ void PSCarEngine::process(Ogre::Real wheelsAverageVel, Ogre::Real throttle, bool
         else//R
         {
             Ogre::Real absVel = Ogre::Math::Abs(wheelsAverageVel);
-            Ogre::Real velocityIdle = mInitialVehicleSetup.mGearRatioMain * mGearRatio[0] * mInitialVehicleSetup.mEngineIdleRevsEnd;
+            Ogre::Real velocityIdle = speedPerRev(0) * mInitialVehicleSetup.mEngineIdleRevsEnd;
 
             if(absVel > velocityIdle)
             {
-                mEngineRPM = absVel / (mInitialVehicleSetup.mGearRatioMain * mGearRatio[0]);
+                mEngineRPM = absVel / (speedPerRev(0));
             }
             else
             {
@@ -74,11 +76,11 @@ void PSCarEngine::process(Ogre::Real wheelsAverageVel, Ogre::Real throttle, bool
     else//1, 2, 3, 4
     {
         Ogre::Real absVel = Ogre::Math::Abs(wheelsAverageVel);
-        Ogre::Real velocityIdle = mInitialVehicleSetup.mGearRatioMain * mGearRatio[0] * mInitialVehicleSetup.mEngineIdleRevsEnd;
+        Ogre::Real velocityIdle = speedPerRev(0) * mInitialVehicleSetup.mEngineIdleRevsEnd;
 
         if(absVel >= velocityIdle)
         {
-            mEngineRPM = absVel / (mInitialVehicleSetup.mGearRatioMain * mGearRatio[mCurrentGear - 1]);
+            mEngineRPM = absVel / (speedPerRev(mCurrentGear - 1));
         }
         else
         {
@@ -142,44 +144,30 @@ void PSCarEngine::setTransmissionType(TransmissionType type)
     else initAdvancedAutoGearBox();
 }
 
+// How fast the driven wheels go at one turn a minute of the engine.
+Ogre::Real PSCarEngine::speedPerRev(int gear) const
+{
+    return 0.00183719f * mInitialVehicleSetup.mWheelRadius[0] / (mGearRatio[gear] * mInitialVehicleSetup.mFinalRatio);
+}
+
+Ogre::Real PSCarEngine::getInertia() const
+{
+    if(mCurrentGear == 0)
+        return 0.0f;
+    const Ogre::Real ratio = mGearRatio[mCurrentGear > 0 ? mCurrentGear - 1 : 0], last = mInitialVehicleSetup.mFinalRatio;
+    return ((0.4f * powf(ratio, 0.8f) + mInitialVehicleSetup.mEngineInertia) * ratio * ratio + 0.4f * powf(last, 0.8f)) * last * last * 0.1f;
+}
+
+// Not a force but the work done: the slower the wheels turn, the more of a push it is.
 Ogre::Real PSCarEngine::getPower(Ogre::Real throttle, Ogre::Real impulseLinearMod) const
 {
-    Ogre::Real power = 0.0f;
-
-    if(mCurrentGear > 0)//forward
-    {
-        Ogre::Real revs = mEngineRPM - mInitialVehicleSetup.mEngineIdleRevsStart;
-        power = mInitialVehicleSetup.mPower.getPoint(revs);
-        power *= mInitialVehicleSetup.mAccelerationFactor;
-        power *= throttle;
-        power /= mInitialVehicleSetup.mGearRatioMain * mGearRatio[mCurrentGear - 1];
-
-        if(mCurrentGear < mGearCount && mEngineRPM > 7500.0f)
-        {
-            Ogre::Real revsRescale = (10000.0f - mEngineRPM) * 0.0004f;
-            if(revsRescale < 0.0f) revsRescale = 0.0f;
-            power *= revsRescale;
-        }
-        
-        if(impulseLinearMod < 40.0f)
-            power *= (1.0f - (40.0f - impulseLinearMod) * -0.0125f);
-    }
-
-    if(mCurrentGear == -1)//reverse
-    {
-        Ogre::Real revs = mEngineRPM - mInitialVehicleSetup.mEngineIdleRevsStart;
-        power = mInitialVehicleSetup.mPower.getPoint(revs);
-        power *= mInitialVehicleSetup.mAccelerationFactor;
-        power *= throttle;
-        power /= mInitialVehicleSetup.mGearRatioMain * mGearRatio[0];
-        
-        if(impulseLinearMod < 40.0f)
-            power *= (1.0f - (40.0f - impulseLinearMod) * -0.0125f);
-        
-        if(power < 0.0f)
-            power = 0.0f;
-    }
-    
-
-    return power;
+    if(mCurrentGear == 0)
+        return 0.0f;
+    Ogre::Real power = mInitialVehicleSetup.mPower.getPoint(mEngineRPM - mInitialVehicleSetup.mEngineIdleRevsStart) *
+        mInitialVehicleSetup.mAccelerationFactor * 0.00056338f * throttle * 0.000918274f;
+    if(mCurrentGear > 0 && mCurrentGear < mGearCount && mEngineRPM > 7500.0f)
+        power *= std::max((10000.0f - mEngineRPM) * 0.0004f, 0.0f);
+    if(impulseLinearMod < 40.0f)
+        power *= 1.0f + (40.0f - impulseLinearMod) * 0.0125f;
+    return mCurrentGear > 0 ? power : std::max(power, 0.0f);
 }

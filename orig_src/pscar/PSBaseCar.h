@@ -77,6 +77,7 @@ protected:
     void stopSounds();
 
     float getCarParameter(const std::string& section, const std::string& key, bool isSpline = false) const;
+    Ogre::Vector2 getCarArray2Parameter(const std::string& section, const std::string& key) const;
     Ogre::Vector3 getCarArray3Parameter(const std::string& section, const std::string& key) const;
     Ogre::Vector4 getCarArray4Parameter(const std::string& section, const std::string& key) const;
     std::vector<std::string> getCarArrayValueParameter(const std::string& section, const std::string& key) const;

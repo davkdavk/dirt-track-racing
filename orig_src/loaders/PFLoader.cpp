@@ -151,7 +151,12 @@ namespace
 
     static bool isTooBig(const std::string& relativeDir, const std::string& file, size_t fileSize)
     {
-        return !isTrackOrTerrainRequest(relativeDir, file) && fileSize > (512u * 1024u);
+#if defined(__wii__)
+        const size_t most = 512u * 1024u;
+#else
+        const size_t most = 4096u * 1024u;// the second game's large paint jobs are half a megabyte and a bit
+#endif
+        return !isTrackOrTerrainRequest(relativeDir, file) && fileSize > most;
     }
 
     static Ogre::DataStreamPtr openLooseWiiDataFile(const std::string& relativeDir, const std::string& file)

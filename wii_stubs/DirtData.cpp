@@ -235,15 +235,15 @@ namespace DirtData
                 float roll = 0.05f, across = 0.3f, still = 0.3f;
                 if(sscanf(line.c_str(), "%f,%f,%f", &roll, &across, &still) != 3)
                     break;
-                const float grip = across / 0.3f;
-                // Ground that is meant to slow a car (up to 1.6 in Leadfoot) does so, but never holds it for good.
-                if(roll > 0.1f)
-                    roll = 0.1f + (roll - 0.1f) * 0.06f;
-                text += printed("%f;%f;%f,%f,%f,%f\n", roll * 0.0162f, 0.5f * grip, 0.05f * grip, 0.85f * grip, 0.1f * grip, 0.9f * grip);
+                // As the original keeps them: how it holds a wheel back, the grip sideways, that along the wheel, and one
+                // over the other.
+                if(still > across)
+                    still = across;
+                text += printed("%f;%f;%f,%f,1.0,1.0\n", roll * 0.01f, across, still, still > 0.0f ? across / still : 1.0f);
                 ++grips;
             }
             for(; grips < 16; ++grips)
-                text += "0.00081;0.5;0.05,0.85,0.1,0.9\n";
+                text += "0.0005;0.3;0.3,1.0,1.0,1.0\n";
             put(out, text);
         }
 
@@ -367,9 +367,6 @@ namespace DirtData
             return true;
         }
 
-        // Its buggies have one long gear, and start on a hill.
-        const float kLeadfootPull = 2.4f;
-
         bool makeCarSettings(const std::string& folder, Bytes& out)
         {
             std::string text;
@@ -392,20 +389,16 @@ namespace DirtData
                     made += trim(line) + "\n";
                 line.clear();
             }
-            // Gears that turn the engine this many times for one turn of the wheel, and last the one that is always there.
-            // Powerslide has them the other way up, with the always-there one in "gear rev ratio".
+            // Turns of the engine for one of the shaft, and last the gear that is always there.
             std::vector<float> gears = s.numbers("", "rev ratio");
             if(gears.size() < 5)
                 gears = all.numbers("", "rev ratio");
-            const float always = gears.size() >= 5 ? gears[4] : 4.1f;
-            float turned[4] = {0.4f, 0.67f, 0.88f, 1.0f};
-            for(size_t i = 0; i < 4 && i < gears.size(); ++i)
-                if(gears[i] * always > 0.0f)
-                    turned[i] = 4.1f / (gears[i] * always);
-            made += printed("rev ratio = {%f,%f,%f,%f}\n", turned[0], turned[1], turned[2], turned[3]);
-            // In horsepower, or close to it: 250 of them pull as the usual car in Powerslide does.
-            made += printed("acceleration factor = %f\n", s.number("", "acceleration factor", 200.0f) * tune().power *
-                (WiiFiles::game() == 2 ? kLeadfootPull : 1.0f));
+            const float usual[5] = {2.5f, 1.49f, 1.136f, 1.0f, 4.1f};
+            for(size_t i = 0; i < 5; ++i)
+                if(i >= gears.size())
+                    gears.push_back(usual[i]);
+            made += printed("rev ratio = {%f,%f,%f,%f}\nfinal ratio = %f\n", gears[0], gears[1], gears[2], gears[3], gears[4]);
+            made += printed("acceleration factor = %f\n", s.number("", "acceleration factor", 200.0f));
             if(s.get("", "max travel fl") != "")
                 made += "max travel = " + s.get("", "max travel fl") + "\n";
             putTurned(out, made);
@@ -422,6 +415,20 @@ namespace DirtData
             text += printed("\nmax travel = %f\nfront brake = %f\nback brake = %f\nfront wheel drive = %f\nwheel velocity sub = 2.8\n",
                 s.number("", "max travel fl", 1.0f), s.number("", "brake front left", 0.8f), s.number("", "brake back left", 0.8f),
                 s.number("", "arcade front wheel drive", 0.18f));
+            // What only the cars' own files have, for one that has not.
+            if(s.get("", "tyre width") == "")
+                text += "tyre width = {0.6, 0.6}\n";
+            if(s.get("", "wheel inertia") == "")
+                text += "wheel inertia = 4.1\n";
+            if(s.get("", "brake strength") == "")
+                text += "brake strength = 1.0\n";
+            // The later two have one for each end.
+            if(s.get("", "wheel align slope") == "")
+            {
+                const float sim = std::min(s.number("", "simulation level", 1.0f) * 1.25f, 1.0f);
+                text += printed("wheel align slope = %f\n", s.number("", "simulation wheel align slope", 0.09f) * sim +
+                    s.number("", "arcade wheel align slope", 0.35f) * (1.0f - sim));
+            }
             if(s.get("", "centre of gravity") == "")
                 text += "centre of gravity = {0.0, 0.0, 0.85}\n";
             putTurned(out, text);
@@ -433,7 +440,11 @@ namespace DirtData
         {
             Bytes in;
             const std::string folder = "data/skins/" + skin + "/textures/";
-            if(!load(folder + "texture.tga", in) && !load(folder + "256texture.tga", in))
+            bool large = false;
+#if !defined(__wii__)
+            large = load(folder + "512texture.tga", in);
+#endif
+            if(!large && !load(folder + "texture.tga", in) && !load(folder + "256texture.tga", in))
             {
                 std::vector<std::string> any;
                 sSource->list(folder, any);
@@ -517,22 +528,6 @@ namespace DirtData
         }
     }
 
-    const Tune& tune()
-    {
-        static Tune t = {0.000084f, 0.214f, 6.0f, 1.05f};
-        static bool asked = false;
-        if(!asked)
-        {
-            asked = true;
-            if(FILE* f = fopen("sd:/tune.txt", "rb"))
-            {
-                if(fscanf(f, "%f %f %f %f", &t.power, &t.grip, &t.slide, &t.roll) != 4)
-                    t.roll = 1.0f;
-                fclose(f);
-            }
-        }
-        return t;
-    }
 
     void Settings::parse(const std::string& text)
     {

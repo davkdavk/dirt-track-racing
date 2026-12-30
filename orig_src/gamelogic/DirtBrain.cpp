@@ -104,10 +104,6 @@ namespace
 
 DirtBrain::TrackPtr DirtBrain::load(const std::string& name)
 {
-    // The second game changed what its drivers are told, and that is not worked out yet: with this they take twice as long
-    // for a lap as they should. Till then they follow its lines without them.
-    if(WiiFiles::game() == 1)
-        return TrackPtr();
     const std::string folder = "data/tracks/" + name + "/";
     std::shared_ptr<Track> track = std::make_shared<Track>();
     std::vector<unsigned char> in;
@@ -179,7 +175,7 @@ DirtBrain::TrackPtr DirtBrain::load(const std::string& name)
 
 DirtBrain::DirtBrain() : mNet(0), mSlot(0), mSteps(0), mSeed(1), mLine(0), mNextLine(0), mBlend(0.0f), mMostThrottle(1.0f), mReach(1.0f),
     mPower(1.0f), mSpeed(0.75f), mPowerSense(0.0985f), mWall(0.0f), mWallSteer(0.0f), mHoldBack(0.0f), mAside(0.0f),
-    mLastRight(Ogre::Vector3::ZERO), mPlaced(false)
+    mLastRight(Ogre::Vector3::ZERO), mPlaced(false), mSettled(false)
 {
     for(int i = 0; i < kLines; ++i)
         mPlace[i] = mScan[i] = 0;
@@ -192,18 +188,33 @@ void DirtBrain::start(const TrackPtr& track, size_t slot, float skill, const std
     mSlot = static_cast<unsigned int>(slot);
     mNet = slot % kGrid;
     mSeed = 7919u * (mSlot + 1u) + 12345u;
+    //434D30
+    float d = skill;
+    if(track.get())
+        d *= kind.find("pure") != std::string::npos ? track->pureSkill : kind.find("production") != std::string::npos ? track->productionSkill : track->raceSkill;
+    mReach = d > 1.0f ? 1.0f + (d - 1.0f) * 0.05f : 0.8f + 0.2f * d;
+    mMostThrottle = d > 1.0f ? 1.0f : 0.55f + 0.45f * d;
+    mPower = d > 1.0f ? 1.0f + (d - 1.0f) * 0.6f : 1.0f;
     if(!track.get())
         return;
     const DirtBrainNet& net = track->nets[mNet];
     mOut.resize(net.nodes.size());
     for(size_t i = 0; i < mOut.size(); ++i)
         mOut[i] = net.nodes[i].first + random(-1.0f, 1.0f);
+}
 
-    const float d = skill * (kind.find("pure") != std::string::npos ? track->pureSkill :
-        kind.find("production") != std::string::npos ? track->productionSkill : track->raceSkill);
-    mReach = d > 1.0f ? 1.0f + (d - 1.0f) * 0.05f : 0.8f + 0.2f * d;
-    mMostThrottle = d > 1.0f ? 1.0f : 0.55f + 0.45f * d;
-    mPower = d > 1.0f ? 1.0f + (d - 1.0f) * 0.6f : 1.0f;
+void DirtBrain::settle(float engine, float hardness)
+{
+    if(mSettled)
+        return;
+    mSettled = true;
+    mPower *= 1.0f + hardness * 0.3f;
+    const float much = (engine * 0.00056338f * mMostThrottle * mPower - 0.186f) * 5.37634f;
+    if(much > 0.0f)
+    {
+        mPower /= 1.0f + much * 0.3f;
+        mReach *= 1.0f + much * 0.2f;
+    }
 }
 
 float DirtBrain::random(float low, float high)

@@ -42,7 +42,11 @@ public:
     DirtBrain();
     // slot picks the net. skill is 1 for the best that the game has; kind is the class of the car.
     void start(const TrackPtr& track, size_t slot, float skill, const std::string& kind);
+    // Once the car is known: its engine as the game's file has it, and how hard the handling is, 0 to 1.
+    void settle(float engine, float hardness);
     float power() const { return mPower; }
+    float reach() const { return mReach; }// also its grip
+    float mostThrottle() const { return mMostThrottle; }
     bool ready() const { return mTrack.get() != NULL; }
     // The feeler that wallDepth is about, from the car's position plus its up axis.
     static Ogre::Vector3 feeler(const Body& car) { return car.forward * 15.0f + car.right * 20.0f; }
@@ -76,6 +80,7 @@ private:
     float mHoldBack, mAside;
     Ogre::Vector3 mLastRight;
     bool mPlaced;
+    bool mSettled;
 };
 
 #endif

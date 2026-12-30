@@ -296,20 +296,15 @@ Ogre::Real PhysicsVehicle::adjustSteering()
     if(mVehicleType == AIVehicle)
         steeringSpline = doAdjustAISteering(Ogre::Math::Abs(mSteeringOriginal));
 
-    steeringSpline *= sign * 0.95f;
-
-    Ogre::Real impulseMod = mImpulseLinear.length();
-
-    if(impulseMod < 15.0f)
-    {
-        steeringSpline *= (1.0f - (15.0f - impulseMod) * -0.04f);
-    }
+    const Ogre::Real far = mVehicleType == HumanVehicle ? mVehicleSetup.mSteerFar : 0.9f;
+    mPhysicsWheels.setSteerRange(far);
+    steeringSpline *= sign * (mVehicleType == HumanVehicle ? far : 0.95f);
 
     steeringSpline -= mSteeringAdditionalParam;
     mSteeringAdditionalParam = mCollisionSteeringAdditionalParam;
     mCollisionSteeringAdditionalParam = 0.0f;
 
-    ret = Ogre::Math::Clamp(steeringSpline, -0.95f, 0.95f);
+    ret = Ogre::Math::Clamp(steeringSpline, -far, far);
 
     return ret;
 }
@@ -333,8 +328,10 @@ void PhysicsVehicle::calcTransmission()
     Ogre::Real wheelsAverageVel = mPhysicsWheels.calcVelocity(mVehicleVelocityMod, mThrottle, mBreaks, mHandBreaks);
     mCarEngine.process(wheelsAverageVel, mThrottle, mIsNitro);
     Ogre::Real power = mCarEngine.getPower(mThrottle * doGetThrottleScale(), mImpulseLinear.length());
-    power *= nitroMultiplier;
-    mPhysicsWheels.calcVelocityMore(power, mCarEngine.getCurrentGear());
+    power *= nitroMultiplier * mPhysicsWheels.getPowerPart();
+    if(mVehicleType == HumanVehicle)
+        power *= 1.0f + 0.3f * mPhysicsWheels.getHardness();
+    mPhysicsWheels.calcVelocityMore(power, mCarEngine.getCurrentGear(), mCarEngine.getInertia());
 }
 
 void PhysicsVehicle::reposition()

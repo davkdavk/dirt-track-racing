@@ -381,6 +381,11 @@ void StaticMeshProcesser::loadTextures(GameState& gameState, const std::set<std:
         std::string noExtFileName = (*i).substr(0, (*i).length() - 4);
         Ogre::DataStreamPtr fileToLoad;
 
+#if !defined(__wii__)
+        // The second game has some twice as large, which the Wii has no room for.
+        fileToLoad = pfloader.getFile("data/tracks/" + trackName +"/textures", noExtFileName + "_m_0.tex");
+        if(!fileToLoad.get() || !fileToLoad->isReadable())
+#endif
         fileToLoad = pfloader.getFile("data/tracks/" + trackName +"/textures", noExtFileName + "_m_1.tex");
         if(!fileToLoad.get() || !fileToLoad->isReadable())
         {

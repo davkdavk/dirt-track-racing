@@ -18,6 +18,8 @@ public:
 
     void process(Ogre::Real wheelsAverageVel, Ogre::Real throttle, bool isNitro);
     Ogre::Real getPower(Ogre::Real throttle, Ogre::Real impulseLinearMod) const;
+    Ogre::Real speedPerRev(int gear) const;
+    Ogre::Real getInertia() const;//of all that turns with the wheels
 
     int getCurrentGear()const{return mCurrentGear;}
 

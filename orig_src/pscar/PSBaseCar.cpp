@@ -227,6 +227,43 @@ void PSBaseCar::initModel(  lua_State * pipeline,
 
     initialVehicleSetup.mWheelVelocitySub = getCarParameter("", "wheel velocity sub");
 
+    {
+        InitialVehicleSetup& v = initialVehicleSetup;
+        v.mFinalRatio = getCarParameter("", "final ratio");
+        v.mEngineInertia = getCarParameter("", "engine inertia");
+        const Ogre::Vector2 width = getCarArray2Parameter("", "tyre width");
+        const Ogre::Real inertia = getCarParameter("", "wheel inertia");
+        for(int q = 0; q < InitialVehicleSetup::mWheelsAmount; ++q)
+        {
+            v.mWheelWidth[q] = q >= 2 ? width.x : width.y;
+            v.mWheelInertia[q] = v.mWheelRadius[q] * v.mWheelRadius[q] * v.mWheelWidth[q] * inertia;
+        }
+        v.mForwardResist = getCarParameter("", "wheel fwd resist");
+        v.mSideResist = getCarParameter("", "wheel side resist");
+        v.mBrakeStrength = getCarParameter("", "brake strength");
+        v.mSteerFar = getCarParameter("", "steeringfarangleradians");
+        v.mAlignFront = getCarParameter("", "align power front");
+        v.mAlignRear = getCarParameter("", "align power rear");
+        v.mAlignSlope = getCarParameter("", "align slope");
+        v.mWheelAlign = getCarParameter("", "wheel align constant");
+        v.mWheelAlignSlope = getCarParameter("", "wheel align slope");
+        v.mTowardsSense = getCarParameter("", "direction to velocity sensitivity");
+        v.mTowardsMost = getCarParameter("", "direction to velocity magnitude");
+        v.mSimulation = getCarParameter("", "simulation level");
+        v.mSimStart = getCarParameter("", "sim start transition");
+        v.mSimEnd = getCarParameter("", "sim end transition");
+        v.mSimPart = getCarParameter("", "sim start proportion");
+        v.mAlignSim = getCarParameter("", "simulation align const");
+        v.mAlignArcade = getCarParameter("", "arcade align const");
+        v.mFrontDriveSim = getCarParameter("", "simulation front wheel drive");
+        v.mFrontDriveArcade = getCarParameter("", "arcade front wheel drive");
+        v.mSlideSim = getCarParameter("", "simulation dynamic friction multiplier");
+        v.mSlideArcade = getCarParameter("", "arcade dynamic friction multiplier");
+        v.mSlideSpeed = getCarParameter("", "arcade velocity dependent friction");
+        v.mPowerSlow = getCarParameter("", "low speed arcade power");
+        v.mPowerFast = getCarParameter("", "high speed arcade power");
+    }
+
     if(gameState.getAIStrength() == Easy)
         initialVehicleSetup.mOversteer = getCarParameter("", "easy_oversteer");
     else
@@ -597,6 +634,15 @@ float PSBaseCar::getCarParameter(const std::string& section, const std::string& 
     }
 
     return res;
+}
+
+Ogre::Vector2 PSBaseCar::getCarArray2Parameter(const std::string& section, const std::string& key) const
+{
+    const STRSettings* const all[3] = {&mCarSettings, &mTrackSettings, &mDefaultSettings};
+    for(int q = 0; q < 3; ++q)
+        if(!all[q]->getValue(section, key).empty())
+            return all[q]->getArray2Value(section, key);
+    return Ogre::Vector2::ZERO;
 }
 
 Ogre::Vector3 PSBaseCar::getCarArray3Parameter(const std::string& section, const std::string& key) const

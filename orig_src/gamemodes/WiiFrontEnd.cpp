@@ -30,9 +30,9 @@
 #endif
 // Shown under the title, so that there is no doubt which one is running. Goes up with every one handed out.
 #if defined(X360)
-#define VERSION "TEST 3"
+#define VERSION "TEST 4"
 #else
-#define VERSION "BUILD 2"
+#define VERSION "BUILD 3"
 #endif
 #if defined(X360)
 #include <xsdk/xam.h>

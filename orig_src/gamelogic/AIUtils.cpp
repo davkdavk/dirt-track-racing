@@ -36,8 +36,6 @@ void AIUtils::setAIData(const AIWhole& aiWhole, Ogre::SceneManager* sceneMgr, bo
     mIsReverseEnabled = false;
     mStill = 0;
     mBrain.start(aiWhole.original, slot, aiWhole.skill, aiWhole.kind);
-    if(mBrain.ready())
-        mAIWhole.aiImpulseScale = mBrain.power();
 
     //original data is left hand, convert for AI
     for(size_t q = 0; q < aiWhole.aiData.size(); ++q)
@@ -50,6 +48,9 @@ void AIUtils::setAIData(const AIWhole& aiWhole, Ogre::SceneManager* sceneMgr, bo
 
 void AIUtils::performAICorrection(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup, Ogre::int32 afterStartCounter)
 {
+    mBrain.settle(initialVehicleSetup.mAccelerationFactor, physicsAICar->getWheels().getHardness());
+    mAIWhole.aiImpulseScale = mBrain.power();
+    mAIWhole.tractionCoeff = mBrain.reach();
 
     float steeringVal;
     float accelerationVal;
@@ -257,7 +258,7 @@ void AIUtils::useBrain(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const Gam
     s.rearSlip = wheels.getRearSlip();
     s.slipSide = wheels.getSlipSide();
     s.grip = wheels.getFrontGrip();
-    s.power = initialVehicleSetup.mAccelerationFactor / DirtData::tune().power;// back to what the game's file says
+    s.power = initialVehicleSetup.mAccelerationFactor;
     s.wallDepth = 0.0f;
     if(mBrain.wantsFeeler())
     {
@@ -375,11 +376,9 @@ void AIUtils::followLine(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const G
 
     const Ogre::Vector3 to = near + side * mLane - at;
     const float angle = atan2(to.dotProduct(right), to.dotProduct(forward));
-    const float skill = 0.86f + 0.045f * static_cast<float>(std::min(static_cast<int>(gameState.getAIStrength()), 3)) -
-        0.004f * static_cast<float>(aiCar->getSlotIndex());
     float throttle = speed < 45.0f || fabsf(angle) < 0.25f ? 1.0f : 0.0f;
     physicsAICar->setSteering(Ogre::Math::Clamp(-angle * 1.5f, -0.95f, 0.95f));
-    physicsAICar->setAcceleration(throttle * skill * close);
+    physicsAICar->setAcceleration(throttle * mBrain.mostThrottle() * close);
     physicsAICar->setBreaks(speed > 60.0f && fabsf(angle) > 0.6f ? 0.5f : 0.0f);
     aiCar->setAcceleration(throttle > 0.0f);// for particles
 }

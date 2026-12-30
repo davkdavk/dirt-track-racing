@@ -97,6 +97,18 @@ struct InitialVehicleSetup
     Ogre::Real mOversteer;
 
     PSSpline mSuspensionTraction;
+
+    // What the car model of Dirt Track Racing has and Powerslide's has not. The gears are as the files have them:
+    // turns of the engine for one of the next shaft.
+    Ogre::Real mFinalRatio, mEngineInertia;
+    Ogre::Real mWheelWidth[mWheelsAmount], mWheelInertia[mWheelsAmount];//RR, RL, FR, FL
+    Ogre::Real mForwardResist, mSideResist;
+    Ogre::Real mBrakeStrength, mSteerFar;
+    Ogre::Real mAlignFront, mAlignRear, mAlignSlope, mWheelAlign, mWheelAlignSlope, mTowardsSense, mTowardsMost;
+    // From easy handling to a simulation, and what changes with it.
+    Ogre::Real mSimulation, mSimStart, mSimEnd, mSimPart;
+    Ogre::Real mAlignSim, mAlignArcade, mFrontDriveSim, mFrontDriveArcade, mSlideSim, mSlideArcade, mSlideSpeed;
+    Ogre::Real mPowerSlow, mPowerFast;
 };
 
 

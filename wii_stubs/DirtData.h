@@ -10,11 +10,6 @@
 
 namespace DirtData
 {
-    // How the games' numbers become the engine's. Found by having the original's own drivers lap its tracks, and
-    // comparing with the lap times that the games' files give for them.
-    struct Tune { float power, grip, slide, roll; };
-    const Tune& tune();
-
     typedef std::vector<unsigned char> Bytes;
 
     // Where the games' own files come from.
