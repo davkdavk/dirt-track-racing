@@ -46,6 +46,7 @@ private:
     // For cars without a brain: round the track along the recorded line.
     void followLine(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup);
     float mLane;
+    unsigned int mStill;// for how many steps it has not got anywhere
 
     //NN based functions
     void calcFeatures(PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup);

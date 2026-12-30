@@ -33,7 +33,7 @@ GameState::GameState() :
     mResolution("800 x 600"),
     mIsVsync(false),
     mIsFullscreen(false),
-    mCameraPos(CameraPosition_ChassisB),
+    mCameraPos(CameraPosition_ChassisA),
     mOriginalDataInited(false),
     mPatchDataInited(false),
     mAiOpponentsAmount(3),

@@ -87,7 +87,9 @@ void AILoader::load(GameState& gameState, Ogre::SceneManager* sceneMgr, bool isD
 
         //read SLOT
         {
-            Ogre::DataStreamPtr fileToLoad = gameState.getPFLoaderData().getFile("data/tracks/" + gameState.getSTRPowerslide().getBaseDir(gameState.getTrackName()) + "/ai/" + folderWithData, "slot" + Conversions::DMToString(w));
+            // The slots of these games are brains of another shape than Powerslide's, which this cannot read yet.
+            // Without one, a car follows the recorded line (AIUtils::followLine).
+            Ogre::DataStreamPtr fileToLoad;
             if(fileToLoad.get() && fileToLoad->isReadable())
             {
 

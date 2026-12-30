@@ -251,9 +251,11 @@ namespace WiiUI
             }
         }
 
+        float sAbout = 0.0f, sScale = 1.0f, sLean = 0.0f;
+
         void corner(float x, float y, float u, float v, u32 colour)
         {
-            GX_Position2f32(x, y);
+            GX_Position2f32(sAbout + (x - sAbout) * sScale, y);
             GX_Color1u32(colour);
             GX_TexCoord2f32(u, v);
         }
@@ -306,8 +308,20 @@ namespace WiiUI
     int width(const Image* image) { return image ? image->w : 0; }
     int height(const Image* image) { return image ? image->h : 0; }
 
+    bool isWide() { return CONF_GetAspectRatio() == CONF_ASPECT_16_9; }
+
+    void squeeze(float about)
+    {
+        sAbout = about;
+        sScale = isWide() ? 0.75f : 1.0f;
+    }
+
+    void unsqueeze() { sScale = 1.0f; }
+
     void begin()
     {
+        unsqueeze();
+        lean(0.0f);
         WiiGX::Renderer::getInstance().useFullViewport();
         Mtx44 projection;
         Mtx identity;
@@ -368,6 +382,31 @@ namespace WiiUI
         GX_End();
     }
 
+    void triangles(const Image* image, const float* xyuv, const u32* colours, int corners)
+    {
+        bind(image);
+        for(int from = 0; from < corners;)
+        {
+            const int count = corners - from > 3000 ? 3000 : corners - from;
+            GX_Begin(GX_TRIANGLES, GX_VTXFMT2, count);
+            for(int i = from; i < from + count; ++i)
+                corner(xyuv[i * 4], xyuv[i * 4 + 1], xyuv[i * 4 + 2], xyuv[i * 4 + 3], colours[i]);
+            GX_End();
+            from += count;
+        }
+    }
+
+    void lean(float part) { sLean = part; }
+
+    void blot(const float xy[8], u32 colour)
+    {
+        bind(NULL);
+        GX_Begin(GX_QUADS, GX_VTXFMT2, 4);
+        for(int i = 0; i < 4; ++i)
+            corner(xy[i * 2], xy[i * 2 + 1], 0, 0, colour);
+        GX_End();
+    }
+
     float textWidth(Font font, const std::string& text, float size)
     {
         const FontInfo& info = fontInfo(font);
@@ -402,8 +441,9 @@ namespace WiiUI
                 const float left = x + g.left * scale, right = left + g.w * scale, bottom = y + info.line * scale;
                 const float u0 = static_cast<float>(g.x) / info.image.w, u1 = static_cast<float>(g.x + g.w) / info.image.w;
                 const float v0 = static_cast<float>(g.y) / info.image.h, v1 = static_cast<float>(g.y + info.line) / info.image.h;
-                corner(left, y, u0, v0, colour);
-                corner(right, y, u1, v0, colour);
+                const float over = sLean * (bottom - y);
+                corner(left + over, y, u0, v0, colour);
+                corner(right + over, y, u1, v0, colour);
                 corner(right, bottom, u1, v1, colour);
                 corner(left, bottom, u0, v1, colour);
             }

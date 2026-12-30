@@ -583,6 +583,16 @@ void PhysicsVehicle::repositionToStart()
     mIsNitro = false;
 }
 
+void PhysicsVehicle::repositionTo(const Ogre::Vector3& pos, const Ogre::Quaternion& rot)
+{
+    repositionToStart();
+    const Ogre::Vector3 centre = mVehicleSetup.mCarRot.Inverse() * (mVehicleSetup.mCOGGlobal - mVehicleSetup.mCarGlobalPos);
+    mVehicleSetup.mCarGlobalPos = pos;
+    mVehicleSetup.mCarRot = rot;
+    mVehicleSetup.mCOGGlobal = pos + rot * centre;
+    mTurnOverValue = 0;
+}
+
 bool PhysicsVehicle::fallOffRestore()
 {
     bool ret = false;

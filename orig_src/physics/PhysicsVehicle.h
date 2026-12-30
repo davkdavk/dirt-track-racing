@@ -121,6 +121,8 @@ public:
     const InitialVehicleSetup& getVehicleSetup()const{ return mVehicleSetup;}
 
     void repositionToStart();
+    // Standing still at another place, both as Ogre has them.
+    void repositionTo(const Ogre::Vector3& pos, const Ogre::Quaternion& rot);
 
     static Ogre::Vector3 findTangent(const Ogre::Vector3& normal, const Ogre::Vector3& input);
     static Ogre::Vector2 findTexCoordinates(const Ogre::Vector3& normal, 

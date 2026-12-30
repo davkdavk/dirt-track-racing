@@ -501,25 +501,26 @@ void CameraMan::recalcCamParams(const InitialVehicleSetup& initialVehicleSetup)
     
     if(mCamPositonType == CameraPosition_ChassisA)
     {
-        basePoint.x = 18.5f;
+        // graphs/camera.txt of these games: 35 behind, 8.5 up, and looking up by 0.04 to a point 10 ahead of the car.
+        basePoint.x = 10.3f;
         basePoint.y = 10.0f;
-        mCamParam2D = Ogre::Vector2(6.0f, 26.5f);
+        mCamParam2D = Ogre::Vector2(8.5f, 35.0f);
         mCamParam3D = Ogre::Vector3(0.6f, 0.8f, 0.714286f);
     }
     
     if(mCamPositonType == CameraPosition_ChassisB)
     {
-        basePoint.x = 15.5f;
+        basePoint.x = 11.0f;
         basePoint.y = 10.0f;
-        mCamParam2D = Ogre::Vector2(10.0f, 26.5f);
+        mCamParam2D = Ogre::Vector2(13.0f, 46.0f);
         mCamParam3D = Ogre::Vector3(0.6f, 0.8f, 0.714286f);
     }
 
     if(mCamPositonType == CameraPosition_ChassisC)
     {
-        basePoint.x = 10.6f;
+        basePoint.x = 8.5f;
         basePoint.y = 0.0f;
-        mCamParam2D = Ogre::Vector2(10.5f, 19.0f);
+        mCamParam2D = Ogre::Vector2(7.5f, 26.0f);
         mCamParam3D = Ogre::Vector3(0.6f, 0.9f, 0.909091f);
     }
 

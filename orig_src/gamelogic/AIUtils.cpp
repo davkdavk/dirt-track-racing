@@ -17,7 +17,7 @@ AIUtils::AIUtils() :
         mAIDistanceLength(0.0f),
         mPrevPos(Ogre::Vector3::ZERO),
         mIsReverseEnabled(false),
-        mLane(0.0f)
+        mLane(0.0f), mStill(0)
 {
 }
 
@@ -216,6 +216,34 @@ void AIUtils::followLine(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const G
         }
     }
     mLane += Ogre::Math::Clamp(want - mLane, -0.25f, 0.25f);
+
+    // One that is wedged or on its roof is put back where it left the track, once there is room.
+    if(!gameState.getRaceStarted() || at.squaredDistance(mPrevPos) > 15.0f * 15.0f)
+    {
+        mPrevPos = at;
+        mStill = 0;
+    }
+    else if(++mStill > 240)
+    {
+        const Ogre::Vector3 d = line[(segment + 1) % count].pos - line[segment].pos;
+        const Ogre::Vector3 place = line[segment].pos + d * bestPart;
+        bool room = d.squaredLength() > 0.001f;
+        for(size_t q = 0; q < others; ++q)
+            if(cars[q] && cars[q] != physicsAICar)
+            {
+                Ogre::Vector3 there = cars[q]->getVehicleSetup().mCarGlobalPos;
+                there.z = -there.z;
+                room = room && there.squaredDistance(place) > 35.0f * 35.0f;
+            }
+        if(room)
+        {
+            Ogre::Quaternion spin;
+            spin.FromAngleAxis(Ogre::Radian(atan2(-d.x, d.z)), Ogre::Vector3::UNIT_Y);
+            physicsAICar->repositionTo(Ogre::Vector3(place.x, place.y + 3.0f, -place.z), spin);
+            mStill = 0;
+            return;
+        }
+    }
 
     const Ogre::Vector3 to = near + side * mLane - at;
     const float angle = atan2(to.dotProduct(right), to.dotProduct(forward));

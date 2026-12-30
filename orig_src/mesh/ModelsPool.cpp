@@ -124,7 +124,15 @@ void ModelsPool::loadVehicle(const PFLoader& pfloader, vehicleModel& vehicle, co
         bool loadResult = DE2Loader().load(vehicleParts, fileToLoad, false);
         if(loadResult)
         {
-            assert(vehicleParts.size() == 5);
+            // Four wheels and a body. Some cars of Dirt Track Racing 2 come in seven: the clear deck of the spoiler
+            // follows the wheels, then the engine and the driver, then the body.
+            if(vehicleParts.size() > 5)
+            {
+                for(size_t q = 5; q + 1 < vehicleParts.size(); ++q)
+                    vehicleParts.back().join(vehicleParts[q]);
+                vehicleParts[4] = vehicleParts.back();
+                vehicleParts.resize(5);
+            }
             for(size_t q = 0; q < vehicleParts.size(); ++q)
             {
                 //revert order to make cockpit 0
@@ -239,7 +247,7 @@ void ModelsPool::getCopyOfVehicle(const GameState& gameState, const std::string&
         loadVehicle(gameState.getPFLoaderData(), loadedModel, "data/cars/" + pathComponents[pathComponents.size() - 1], de2Name);
         {
             std::string carPath = pathComponents[pathComponents.size() - 1];
-            std::string carSkinName = gameState.getSTRPowerslide().getValue(carName + " parameters", "texture name", "feral max texture");
+            std::string carSkinName = gameState.getSTRPowerslide().getValue(carName + " parameters", "texture name", "texture");
             carSkinName += "_m_1.tex";
             TEXLoader().load(gameState.getPFLoaderData(), "data/cars/" + carPath + "/textures/default/" + vehicleName, carSkinName, WiiGX::Renderer::carSkinName(vehicleName), gameState.getX2LUTs(), gameState.getX4LUTs(), TEMP_RESOURCE_GROUP_NAME, gameState.getGamma(), gameState.getDoUpscale());
             WiiDebugLog("[MODEL] car skin load attempted '%s'\n", carSkinName.c_str());

@@ -126,6 +126,19 @@ struct MSHData
         return res;
     }
 
+    // The other's triangles become this one's. Only for what is drawn as it is, without textures of its own.
+    void join(const MSHData& other)
+    {
+        vertexes.insert(vertexes.end(), other.vertexes.begin(), other.vertexes.end());
+        vertCount = vertexes.size();
+        triCount += other.triCount;
+        plainVertices.insert(plainVertices.end(), other.plainVertices.begin(), other.plainVertices.end());
+        plainNormals.insert(plainNormals.end(), other.plainNormals.begin(), other.plainNormals.end());
+        plainTexCoords.insert(plainTexCoords.end(), other.plainTexCoords.begin(), other.plainTexCoords.end());
+        plainColors.insert(plainColors.end(), other.plainColors.begin(), other.plainColors.end());
+        plainBuffer.resize(plainBuffer.size() + other.plainBuffer.size());
+    }
+
     void getMinMax(Ogre::Vector3& min, Ogre::Vector3& max, const Ogre::Vector3& centroid)const
     {
         min = Ogre::Vector3(std::numeric_limits<float>::max());

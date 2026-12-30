@@ -310,7 +310,7 @@ std::string PSBaseGraphicsVehicle::loadTexture(const GameState& gameState, const
 
     //load car texture
     {
-        std::string carSkinName = gameState.getSTRPowerslide().getValue(carName + " parameters", "texture name", "feral max texture");
+        std::string carSkinName = gameState.getSTRPowerslide().getValue(carName + " parameters", "texture name", "texture");
         carSkinName += "_m_1.tex";
         TEXLoader().load(gameState.getPFLoaderData(), "data/cars/" + carPath + "/textures/default/" + mCharacterName, carSkinName, textureName, gameState.getX2LUTs(), gameState.getX4LUTs(), TEMP_RESOURCE_GROUP_NAME, gameState.getGamma(), gameState.getDoUpscale());
     }

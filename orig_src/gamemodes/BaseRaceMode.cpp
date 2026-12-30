@@ -51,6 +51,10 @@
     #define LOGE(...) ((void)__android_log_write(ANDROID_LOG_ERROR, "OGRE", __VA_ARGS__)) 
 #endif
 
+// Up and down. These games look through a longer lens than Powerslide: at 4:3 this is what their screens show.
+static const float kFieldOfView = 54.4f;
+
+
 BaseRaceMode::BaseRaceMode(const ModeContext& modeContext) :
     BaseMode(modeContext),
     mShadowLightDistanceFromCar(40.0f),
@@ -62,9 +66,9 @@ BaseRaceMode::BaseRaceMode(const ModeContext& modeContext) :
     ,mDetailsPanel(0)
 #endif
 {
-    mFOVNitro.addPoint(0, 90.0f);
-    mFOVNitro.addPoint(PhysicsVehicle::mNitroFrames / 2.0f, 120.0f);
-    mFOVNitro.addPoint(PhysicsVehicle::mNitroFrames, 90.0f);
+    mFOVNitro.addPoint(0, kFieldOfView);
+    mFOVNitro.addPoint(PhysicsVehicle::mNitroFrames / 2.0f, kFieldOfView);
+    mFOVNitro.addPoint(PhysicsVehicle::mNitroFrames, kFieldOfView);
 }
 
 BaseRaceMode::~BaseRaceMode()
@@ -239,7 +243,7 @@ void BaseRaceMode::initCamera()
     mViewPortScene->setOverlaysEnabled(true);
     mModeContext.mWindow->addListener(this);//for arrow
     mCamera->setAspectRatio(1.0f * Ogre::Real(actualWidth) / Ogre::Real(actualHeight) / (640.0f / 480.0f));
-    mCamera->setFOVy(Ogre::Degree(90.0f));
+    mCamera->setFOVy(Ogre::Degree(kFieldOfView));
 
     mCameraMan = std::make_shared<CameraMan>(mCamera, mStaticMeshProcesser, mModeContext.getGameState().getCameraPositionType());
     mModeContext.mInputHandler->resetCameraMenPointer(mCameraMan.get());
@@ -1265,7 +1269,7 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
     }
     else
     {
-        mCamera->setFOVy(Ogre::Degree(90.0f));
+        mCamera->setFOVy(Ogre::Degree(kFieldOfView));
     }
 
 #if !defined(WII_NATIVE_ASSET_PIPELINE)
@@ -1635,7 +1639,7 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
                 }
             }
             static unsigned int sRaceFrame = 0;
-            if((++sRaceFrame % 300u) == 0u && sRaceFrame < 300u * 60u)
+            if(((++sRaceFrame % 300u) == 0u || (sRaceFrame < 900u && sRaceFrame % 60u == 0u)) && sRaceFrame < 300u * 60u)
                 for(size_t q = 0; q <= opponents; ++q)
                 {
                     PSControllableCar* car = &mModeContext.mGameState.getPlayerCar();

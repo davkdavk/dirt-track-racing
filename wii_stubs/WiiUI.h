@@ -29,12 +29,23 @@ namespace WiiUI
 
     // Colours are 0xRRGGBBAA.
     void begin();
+    // Everything is laid out for a 4:3 screen. On a wide one, what is drawn after this keeps its shape: x values are
+    // brought in towards the given one. unsqueeze() for what should fill the screen.
+    void squeeze(float about);
+    void unsqueeze();
+    bool isWide();
     void image(const Image* image, float x, float y, float w, float h, u32 colour = 0xFFFFFFFF);
     // Part of an image; u and v run from 0 to 1.
     void part(const Image* image, float x, float y, float w, float h, float u0, float v0, float u1, float v1, u32 colour = 0xFFFFFFFF);
     // Any four corners, clockwise from the top left, as x,y pairs and u,v pairs.
     void quad(const Image* image, const float xy[8], const float uv[8], u32 colour = 0xFFFFFFFF);
     void rect(float x, float y, float w, float h, u32 colour);
+    // Any four corners in one colour.
+    void blot(const float xy[8], u32 colour);
+    // Many triangles at once, for what has been put on the screen already: x, y, u, v for each corner.
+    void triangles(const Image* image, const float* xyuv, const u32* colours, int corners);
+    // Leans the text that follows, by this part of its height. 0 is upright.
+    void lean(float part);
     // size is the height of a capital letter. y is the top of it.
     float textWidth(Font font, const std::string& text, float size);
     void text(Font font, float x, float y, float size, const std::string& text, u32 colour = 0xFFFFFFFF, Align align = Left);
