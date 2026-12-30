@@ -46,6 +46,8 @@ public:
      * init data to read from *.pf and *.str files
      */
     void initOriginalData();
+    // After another of the games has been chosen.
+    void changeGame();
     bool isOriginalDataInited()const {return mOriginalDataInited;}
     bool isPatchDataInited()const {return mPatchDataInited;}
 

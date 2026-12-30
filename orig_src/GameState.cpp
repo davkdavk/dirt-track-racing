@@ -197,6 +197,16 @@ void GameState::initOriginalData()
     }
 }
 
+void GameState::changeGame()
+{
+    mSTRPowerslide.parse(mPFLoaderStore);
+    mSTRRacecrud.parse(mPFLoaderStore);
+    mSTRRacetimes.parse(mPFLoaderStore);
+    mSTRHiscores.parse(mPFLoaderStore, mDataDir);
+    setRaceParameters(DirtData::anyTrack(), mPlayerData.level);
+    mPSPlayerCar.setCharacterName(DirtData::anySkin());
+}
+
 void GameState::loadPlayerData()
 {
     const std::string section = mPlayerName + " parameters";

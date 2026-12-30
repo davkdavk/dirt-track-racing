@@ -18,7 +18,7 @@
 static const char* here(const char* path)
 {
     if(path && !strncasecmp(path, "sd:/dirttrack/", 14))
-        return path + 15;
+        return path + 14;
     return path && !strncasecmp(path, "sd:/", 4) ? path + 4 : path;
 }
 
@@ -55,7 +55,7 @@ namespace XenosVideo
         static const uint16_t* const buttons[1] = {ok};
         static XAM_OVERLAPPED call;
         uint32_t pressed;
-        const char* const name = "Powerslide";
+        const char* const name = "Dirt Track";
         for(int i = 0; name[i]; ++i) title[i] = name[i];
         for(int i = 0; message[i] && i < 511; ++i) text[i] = message[i];
         ok[0] = 'O'; ok[1] = 'K';

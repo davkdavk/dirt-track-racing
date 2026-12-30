@@ -1,4 +1,5 @@
 #include "WiiSound.h"
+#include "DirtData.h"
 #include "WiiFiles.h"
 #include "../orig_src/WiiDebugLog.h"
 
@@ -20,15 +21,32 @@ namespace WiiSound
         struct Sample { void* data; u32 size; int rate; };
         typedef std::map<std::string, Sample> Samples;
 
-        enum Voices { VoiceEngine = 0, VoiceOther = 3, OtherVoices = 4, VoiceSurface = 7, VoiceHit = 8, VoiceCrash = 9, VoiceEffect = 10 };
+        enum Voices { VoiceEngine = 0, EngineVoices = 4, VoiceOther = 4, OtherVoices = 4, VoiceSurface = 8, VoiceHit = 9, VoiceCrash = 10, VoiceEffect = 11 };
 
         bool sReady = false;
         bool sRace = false;
         Samples sEffects;       // kept
         Samples sRaceSamples;   // freed after the race
-        Curve sCurves[3];
-        int sEngineRate[3];
-        std::vector<std::string> sOtherCars;
+        // How loud and how high one recording is against engine speed, in steps of 1000 rpm times wide.
+        struct Curve
+        {
+            std::vector<float> values;
+            float wide, high;
+            float at(float rpm, float otherwise) const
+            {
+                if(values.empty())
+                    return otherwise;
+                const float x = std::max(rpm / (1000.0f * wide), 0.0f);
+                const size_t i = static_cast<size_t>(x);
+                if(i + 1 >= values.size())
+                    return values.back() * high;
+                return (values[i] + (values[i + 1] - values[i]) * (x - i)) * high;
+            }
+        };
+        Curve sPitch[EngineVoices], sVolume[EngineVoices];
+        int sEngineRate[EngineVoices];
+        std::string sOtherFile;
+        size_t sOtherCount = 0;
         int sOtherOnVoice[OtherVoices];
         int sSurface = -1;
         int sSurfaceWait = 0;
@@ -98,17 +116,17 @@ namespace WiiSound
                 ASND_SetInfiniteVoice(voice, VOICE_MONO_8BIT, clampPitch(static_cast<float>(s->rate)), 0, s->data, s->size, 0, 0);
         }
 
-        float at(const std::vector<float>& curve, float rpm, float otherwise)
+        bool there(const std::string& path)
         {
-            if(curve.empty())
-                return otherwise;
-            const float x = rpm / 1000.0f;
-            if(x <= 0.0f)
-                return curve[0];
-            const size_t i = static_cast<size_t>(x);
-            if(i + 1 >= curve.size())
-                return curve.back();
-            return curve[i] + (curve[i + 1] - curve[i]) * (x - i);
+            size_t size;
+            return WiiFiles::find("data/" + path, size);
+        }
+
+        Curve curve(const DirtData::Settings& settings, const std::string& name)
+        {
+            Curve c = {settings.numbers("", name), settings.number("", name + " hscale", 1.0f), settings.number("", name + " vscale", 1.0f)};
+            c.wide = std::max(c.wide, 0.1f);
+            return c;
         }
 
         std::string surfaceFile(int index)
@@ -154,22 +172,33 @@ namespace WiiSound
         once(VoiceHit, get(sEffects, name), volume * 0.6f);
     }
 
-    void startRace(const std::string& playerCar, const Curve curves[3], const std::vector<std::string>& otherCars)
+    void startRace(const std::string& kind, size_t otherCars)
     {
         stopRace();
         if(!sReady)
             return;
-        static const char* parts[3] = {"8beng1", "8beng2", "8beng3"};
-        for(int i = 0; i < 3; ++i)
+        const std::string name = kind.find("late") != std::string::npos ? "lm" : kind.find("modified") != std::string::npos ? "mod" :
+            kind == "truck" || kind == "lite" ? kind : "ps";
+        DirtData::Settings settings;
+        DirtData::settings("data/sfx/cars/" + name + ".str", settings);
+        std::string files[EngineVoices];
+        for(int i = 0; i < EngineVoices; ++i)
         {
-            const Sample* s = get(sRaceSamples, "sfx/enggears/" + std::string(parts[i]) + ".its");
-            sCurves[i] = curves[i];
+            const std::string n(1, static_cast<char>('0' + i)), file(1, static_cast<char>('1' + i));
+            files[i] = "sfx/cars/" + name + file + ".its";
+            if(!there(files[i]))
+                files[i] = "sfx/cars/" + name + "_" + file + ".its";
+            const Sample* s = get(sRaceSamples, files[i]);
+            sPitch[i] = curve(settings, "frequency " + n);
+            sVolume[i] = curve(settings, "volume " + n);
             sEngineRate[i] = s ? s->rate : 11025;
             loop(VoiceEngine + i, s);
         }
-        sOtherCars = otherCars;
-        for(size_t i = 0; i < otherCars.size(); ++i)
-            get(sRaceSamples, "sfx/enggears/8bextcar.its");
+        sOtherFile = "sfx/enggears/8bextcar.its";
+        if(!there(sOtherFile))
+            sOtherFile = files[2];
+        sOtherCount = otherCars;
+        get(sRaceSamples, sOtherFile);
         for(int i = 0; i < 8; ++i)
             get(sRaceSamples, surfaceFile(i));
         // Loaded now so that the first use does not stop the game to read the card.
@@ -195,11 +224,11 @@ namespace WiiSound
     {
         if(!sReady || !sRace)
             return;
-        // The car's three samples cross-fade as the engine speed rises.
-        for(int i = 0; i < 3; ++i)
+        // The car's four recordings cross-fade as the engine speed rises.
+        for(int i = 0; i < EngineVoices; ++i)
         {
-            const float volume = at(sCurves[i].volume, player.rpm, i == 2 ? 1.0f : 0.0f) * 0.32f;
-            const float pitch = at(sCurves[i].pitch, player.rpm, 1.0f);
+            const float volume = sVolume[i].at(player.rpm, i == 2 ? 1.0f : 0.0f) * 0.32f;
+            const float pitch = sPitch[i].at(player.rpm, 1.0f);
             ASND_ChangePitchVoice(VoiceEngine + i, clampPitch(sEngineRate[i] * pitch));
             const int v = clampVolume(volume);
             ASND_ChangeVolumeVoice(VoiceEngine + i, v, v);
@@ -246,8 +275,8 @@ namespace WiiSound
                 if(sOtherOnVoice[v] == car) voice = v;
                 if(sOtherOnVoice[v] < 0) spare = v;
             }
-            const Sample* s = static_cast<size_t>(car) < sOtherCars.size()
-                ? get(sRaceSamples, "sfx/enggears/8bextcar.its") : NULL;
+            const Sample* s = static_cast<size_t>(car) < sOtherCount
+                ? get(sRaceSamples, sOtherFile) : NULL;
             if(!s)
                 continue;
             if(voice < 0)
@@ -308,7 +337,7 @@ namespace WiiSound
             ASND_StopVoice(v);
         sRace = false;
         sSurface = -1;
-        sOtherCars.clear();
+        sOtherCount = 0;
         if(!sRaceSamples.empty())
         {
             // Let the mixer finish with the block it is on before the memory goes.
@@ -318,5 +347,20 @@ namespace WiiSound
                 free(i->second.data);
             sRaceSamples.clear();
         }
+    }
+
+    void forget()
+    {
+        if(!sReady)
+            return;
+        stopRace();
+        ASND_StopVoice(VoiceEffect);
+        VIDEO_WaitVSync();
+        VIDEO_WaitVSync();
+        for(Samples::iterator i = sEffects.begin(); i != sEffects.end(); ++i)
+            free(i->second.data);
+        sEffects.clear();
+        get(sEffects, "shell/sfx/over.its");
+        get(sEffects, "shell/sfx/down.its");
     }
 }

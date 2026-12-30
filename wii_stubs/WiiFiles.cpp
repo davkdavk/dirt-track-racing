@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <ctype.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -18,8 +19,8 @@ namespace WiiFiles
         const char* const kPacks[] = {"patch.pf", "store.pf", "min.pf", "data.pf"};
         const int kPackCount = 4;
         const int kNeeded = 1;// all but patch.pf
-        const int kGames = 2;
-        const char* const kFolders[kGames] = {"sd:/dirttrack/dtr1/", "sd:/dirttrack/dtr2/"};
+        const char* const kFolders[kGames] = {"sd:/dirttrack/dtr1/", "sd:/dirttrack/dtr2/", "sd:/dirttrack/leadfoot/"};
+        const char* const kLast = "sd:/dirttrack/last_game.txt";
         const size_t kNone = 0xFFFFFFFFu;
 
         struct Entry
@@ -182,8 +183,16 @@ namespace WiiFiles
             if(sStarted)
                 return;
             sStarted = true;
-            for(int game = 0; game < kGames && !sOpen; ++game)
-                openPacks(game);
+            int last = 0;
+            if(FILE* f = fopen(kLast, "rb"))
+            {
+                if(fscanf(f, "%d", &last) != 1 || last < 0 || last >= kGames)
+                    last = 0;
+                fclose(f);
+            }
+            if(!openPacks(last))
+                for(int game = 0; game < kGames && !sOpen; ++game)
+                    openPacks(game);
         }
 
         const Entry* lookUp(const std::string& path)
@@ -291,7 +300,23 @@ namespace WiiFiles
     bool choose(int game)
     {
         start();
-        return (game == sGame && sOpen) || openPacks(game);
+        if(game == sGame && sOpen)
+            return true;
+        if(game < 0 || game >= kGames || !has(game) || !openPacks(game))
+            return false;
+        if(FILE* f = fopen(kLast, "wb"))
+        {
+            fprintf(f, "%d\n", game);
+            fclose(f);
+        }
+        return true;
+    }
+
+    const char* prefix()
+    {
+        start();
+        static const char* const names[kGames] = {"", "dtr2_", "leadfoot_"};
+        return names[sGame];
     }
 
     std::string missing()

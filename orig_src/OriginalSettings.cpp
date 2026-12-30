@@ -4,6 +4,7 @@
 #include "loaders/STRLoader.h"
 
 #include "../wii_stubs/DirtData.h"
+#include "../wii_stubs/WiiFiles.h"
 #include "tools/Tools.h"
 #include "tools/OgreTools.h"
 
@@ -661,7 +662,7 @@ std::string WritableSettings::parse(const std::string& dataDir)
 {
     std::string ret = "";
 
-    Ogre::DataStreamPtr stream = getReadableFile(dataDir, mFileName);
+    Ogre::DataStreamPtr stream = getReadableFile(dataDir, WiiFiles::prefix() + mFileName);
 
     if(stream.get() && stream->isReadable())
     {
@@ -701,7 +702,7 @@ void WritableSettings::writeFile(const std::string& dataDir, const std::string& 
 
     std::string strDecoded = STRLoader().decode(std::vector<char>(str.begin(), str.end()));
 
-    Ogre::DataStreamPtr stream = getWritibleFile(dataDir, mFileName);
+    Ogre::DataStreamPtr stream = getWritibleFile(dataDir, WiiFiles::prefix() + mFileName);
 
     if(stream.get() && stream->isWriteable())
     {

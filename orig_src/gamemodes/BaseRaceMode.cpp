@@ -1644,9 +1644,10 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
                     if(!car || !car->getModelNode())
                         continue;
                     const Ogre::Vector3 p = car->getModelNode()->getPosition();
-                    WiiDebugLog("[FIELD] frame=%u %s pos=%.0f,%.0f,%.0f lap=%u lappos=%.3f\n", sRaceFrame,
+                    WiiDebugLog("[FIELD] frame=%u %s pos=%.0f,%.0f,%.0f lap=%u lappos=%.3f best=%.2f last=%.2f\n", sRaceFrame,
                         car->getCharacterName().c_str(), p.x, p.y, p.z,
-                        static_cast<unsigned int>(car->getCurrentLap()), static_cast<float>(car->getLapPosition()));
+                        static_cast<unsigned int>(car->getCurrentLap()), static_cast<float>(car->getLapPosition()),
+                        static_cast<float>(car->getLapUtils().getBestLapTime()), static_cast<float>(car->getLapUtils().getLastLapTime()));
                 }
         }
         gx.endScene();

@@ -7,12 +7,6 @@
 
 namespace WiiSound
 {
-    // Loudness and pitch of an engine sample against engine speed, one value per 1000 rpm.
-    struct Curve
-    {
-        std::vector<float> pitch, volume;
-    };
-
     enum Effect { Three, Two, One, Go, Crash, BigCrash, MenuMove, MenuPick, EffectCount };
 
     // One car, as heard from the player's seat.
@@ -34,11 +28,13 @@ namespace WiiSound
     void play(Effect effect, float volume = 1.0f);
     void playSurfaceHit(int sample, float volume);
 
-    // Folders under data, such as "cars/feral max".
-    void startRace(const std::string& playerCar, const Curve curves[3], const std::vector<std::string>& otherCars);
+    // kind is the class of the cars, such as "late model". Every class has four recordings of its engine.
+    void startRace(const std::string& kind, size_t otherCars);
     void update(const Player& player, const std::vector<Car>& others);
     void setPaused(bool paused);
     void stopRace();
+    // Another game has been chosen: its sounds have the same names.
+    void forget();
 }
 
 #endif

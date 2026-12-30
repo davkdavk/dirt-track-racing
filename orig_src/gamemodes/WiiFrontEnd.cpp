@@ -54,8 +54,11 @@ namespace WiiFrontEnd
     {
         using namespace WiiUI;
 
-        const char* const kSettingsFile = "sd:/dirttrack/wii_settings.txt";
-        const char* const kProgressFile = "sd:/dirttrack/wii_progress.txt";
+        std::string settingsFile() { return std::string("sd:/dirttrack/") + WiiFiles::prefix() + "wii_settings.txt"; }
+        std::string progressFile() { return std::string("sd:/dirttrack/") + WiiFiles::prefix() + "wii_progress.txt"; }
+        const char* const kPictures[WiiFiles::kGames] = {"misc/loading/background.tga", "misc/loading/load_screen_stock.tga",
+            "misc/loading/background1.tga"};
+        const char* const kGameTitles[WiiFiles::kGames] = {"DIRT TRACK RACING", "DIRT TRACK RACING 2", "LEADFOOT"};
         const u32 kWhite = 0xFFFFFFFF, kDim = 0xB9A58CFF, kOrange = 0xFF9A1EFF, kDark = 0x000000B0;
         const u32 kRowBack = 0xFF8A0038, kButton = 0xC24A00E0, kRed = 0xFF5030FF;
         // A TV may hide the outer 5% of the picture.
@@ -254,7 +257,7 @@ namespace WiiFrontEnd
 
         void saveChoice(const Choice& c, const std::vector<std::string>& drivers)
         {
-            FILE* f = fopen(kSettingsFile, "wb");
+            FILE* f = fopen(settingsFile().c_str(), "wb");
             if(!f)
                 return;
             fprintf(f, "%s\n%s\n%d %d %d %d %d\n", trackName(c.track).c_str(), drivers[c.driver].c_str(), c.level, c.opponents, c.laps, c.gears, c.units);
@@ -269,7 +272,7 @@ namespace WiiFrontEnd
 
         void loadChoice(Choice& c, const std::vector<std::string>& drivers)
         {
-            FILE* f = fopen(kSettingsFile, "rb");
+            FILE* f = fopen(settingsFile().c_str(), "rb");
             if(!f)
                 return;
             char track[64] = "", driver[64] = "";
@@ -311,7 +314,7 @@ namespace WiiFrontEnd
 
         void loadProgress(GameState& gs)
         {
-            FILE* f = fopen(kProgressFile, "rb");
+            FILE* f = fopen(progressFile().c_str(), "rb");
             if(!f)
                 return;
             // Whatever was won with the PC game, as read from player.str, counts too.
@@ -352,6 +355,9 @@ namespace WiiFrontEnd
 
         // The first game's race display: all of it is in one picture of 256 x 256.
         Image* sDisplay = NULL;
+        // The second game has three, and a file that says where everything goes.
+        Image* sPanels[3] = {NULL, NULL, NULL};
+        DirtData::Settings sLayout;
         bool sDashReady = false;
         std::string sMessage;
         float sMessageLeft = 0.0f;
@@ -363,7 +369,16 @@ namespace WiiFrontEnd
 
         void loadDash(const GameState&)
         {
-            sDisplay = load("deii/race_info_m_1.tex");
+            sDisplay = sPanels[0] = sPanels[1] = sPanels[2] = NULL;
+            if(WiiFiles::game() == 1)
+            {
+                for(int i = 0; i < 3; ++i)
+                    sPanels[i] = load("deii/hud" + number(i + 1) + "_english_m_1.tex");
+                sLayout = DirtData::Settings();
+                DirtData::settings("data/deii/hud_english.str", sLayout);
+            }
+            else
+                sDisplay = load(WiiFiles::game() == 2 ? "deii/race_info_english_m_1.tex" : "deii/race_info_m_1.tex");
             sDashReady = true;
         }
 
@@ -405,14 +420,89 @@ namespace WiiFrontEnd
                 text(Big, x + step * i - 2.5f, y - 1.0f, 15, ":", 0x0C0D18FF, Center);
         }
 
+        // ---- the second game's ----
+
+        float layout(const char* panel, const std::string& name) { return sLayout.number(panel, name, 0.0f); }
+
+        // One of its panels at its own place, kept clear of the edges that a TV hides. Gives the corner.
+        void panel(const char* name, int picture, float& x, float& y)
+        {
+            x = layout(name, "x");
+            y = layout(name, "y");
+            x = x < 0.0f ? x + 640.0f - 22.0f : x + 22.0f;
+            y = y < 0.0f ? y + 480.0f - 14.0f : y + 6.0f;
+            const float u = layout(name, "UnderlayU"), v = layout(name, "UnderlayV"), w = layout(name, "UnderlayW"), h = layout(name, "UnderlayH");
+            part(sPanels[picture], x, y, w, h, u / 256.0f, v / 256.0f, (u + w) / 256.0f, (v + h) / 256.0f);
+        }
+
+        void panelTime(float x, float y, int row, float seconds, u32 colour)
+        {
+            const std::string at = "Time" + number(row) + "_";
+            const unsigned int hundredths = static_cast<unsigned int>(std::max(seconds, 0.0f) * 100.0f);
+            char value[24];
+            snprintf(value, sizeof(value), "%02u:%02u.%02u", hundredths / 6000u, hundredths / 100u % 60u, hundredths % 100u);
+            text(Big, x + layout("LapTimes", at + "1X") + 4, y + layout("LapTimes", at + "1Y") + 3, 15, value, colour);
+        }
+
+        void drawPanels(const GameState& gs, const PhysicsVehicle& vehicle, int position, int cars, bool trial)
+        {
+            const PSPlayerCar& player = gs.getPlayerCar();
+            const LapUtils& lap = player.getLapUtils();
+            const size_t laps = gs.getLapsCount(), onLap = std::max<size_t>(lap.getCurrentLap(), 1);
+            float x, y;
+            panel("Laps", 0, x, y);
+            text(Big, x + 40, y + layout("Laps", "CurrentLapY") + 6, 21, number(trial ? onLap : std::min(onLap, laps)), kWhite, Center);
+            if(!trial)
+            {
+                text(Big, x + 104, y + layout("Laps", "NumberLapsY") + 6, 21, number(laps), kWhite, Center);
+                panel("Position", 0, x, y);
+                text(Big, x + 50, y + layout("Position", "CurrentPositionY") + 4, 21, number(position), kWhite, Center);
+                text(Big, x + 118, y + layout("Position", "NumberPositionsY") + 4, 21, number(cars), kWhite, Center);
+            }
+            panel("LapTimes", 2, x, y);
+            const bool finished = gs.getRaceFinished();
+            panelTime(x, y, 1, !gs.getRaceStarted() ? 0.0f : finished ? lap.getLastLapTime() : lap.getLapTime(), kWhite);
+            const float last = lap.getCurrentLap() > 1 ? lap.getLastLapTime() : 0.0f;
+            if(last > 0.0f)
+            {
+                panelTime(x, y, 2, last, kDim);
+                panelTime(x, y, 3, lap.getBestLapTime(), kOrange);
+            }
+
+            panel("Tacho", 1, x, y);
+            const PSCarEngine& engine = vehicle.getCarEngine();
+            // It starts straight down and goes round to the right, a little past the top.
+            const float turn = (180.0f + 250.0f * std::min(std::max(engine.getEngineRPM() / 8000.0f, 0.0f), 1.0f)) * 0.0174533f;
+            const float dx = sinf(turn), dy = -cosf(turn), cx = x + 83.0f, cy = y + 81.0f;
+            const float xy[8] = {cx + dx * 61 - dy * -2.5f, cy + dy * 61 + dx * -2.5f, cx + dx * 61 - dy * 2.5f, cy + dy * 61 + dx * 2.5f,
+                cx - dy * 2.5f, cy + dx * 2.5f, cx - dy * -2.5f, cy + dx * -2.5f};
+            const float a = 0.0f, b = 194.0f / 256.0f, c = 5.0f / 256.0f, d = 255.0f / 256.0f;
+            const float uv[8] = {a, b, c, b, c, d, a, d};
+            quad(sPanels[1], xy, uv);
+            const int gear = engine.getCurrentGear();
+            rect(x + 112, y + 104, 14, 16, 0x26306EFF);// the picture has a 1 there
+            text(Big, x + 118, y + 105, 14, gear < 0 ? "R" : gear == 0 ? "N" : number(gear), kWhite, Center);
+
+            float speed = fabsf(player.getAlignedVelocitySpeedometer());
+            if(!gs.isKMPh())
+                speed /= 1.8f;
+            text(Big, x + 82, y + 126, 18, number(static_cast<size_t>(speed)), kWhite, Center);
+            text(Small, x + 82, y + 146, 9, gs.isKMPh() ? "KM/H" : "MPH", kDim, Center);
+        }
+
         void drawDash(const GameState& gs, int position, int cars)
         {
             const PSPlayerCar& player = gs.getPlayerCar();
             const PhysicsVehicle* vehicle = player.getPhysicsVehicle();
             if(!sDashReady || !vehicle)
                 return;
-            const u32 yellow = 0xFFB400FF;
-            const bool trial = sMode == ModeRaceTimetrial;
+            const bool trial = sMode == ModeRaceTimetrial, leadfoot = WiiFiles::game() == 2;
+            if(WiiFiles::game() == 1)
+            {
+                drawPanels(gs, *vehicle, position, cars, trial);
+                return;
+            }
+            const u32 yellow = leadfoot ? 0xA9B8D2FF : 0xFFB400FF;
             const LapUtils& lapTimes = player.getLapUtils();
             const size_t laps = gs.getLapsCount(), onLap = std::max<size_t>(lapTimes.getCurrentLap(), 1);
 
@@ -430,7 +520,7 @@ namespace WiiFrontEnd
             float y = kTop;
             rect(x - 5, y - 5, w + 10, line * 4 + 5, yellow);
             const float at = kRight - (kCellW * kZoom + 5.0f) * 3.0f + 5.0f;
-            word(x, y + 3, 231, 105, 7, 21);// LAPS
+            word(x, y + 3, leadfoot ? 232 : 231, leadfoot ? 101 : 105, leadfoot ? 5 : 7, 21);// LAPS
             cell(at, y, static_cast<unsigned int>(trial ? onLap : std::min(onLap, laps)));
             if(!trial)
             {
@@ -438,16 +528,26 @@ namespace WiiFrontEnd
                 cell(kRight - kCellW * kZoom, y, static_cast<unsigned int>(laps));
             }
             y += line;
-            word(x, y + 3, 250, 94, 6, 20);// TIME
+            word(x, y + 3, 250, leadfoot ? 115 : 94, leadfoot ? 5 : 6, 20);// TIME
             const bool finished = gs.getRaceFinished();
             drawTime(at, y, !gs.getRaceStarted() ? 0.0f : finished ? lapTimes.getLastLapTime() : lapTimes.getLapTime());
             y += line;
-            word(x, y + 3, 221, 125, 7, 38);// LAST LAP
+            if(leadfoot)
+                displayPart(x, y + 3, 162, 141, 36, 7);// LAST LAP
+            else
+                word(x, y + 3, 221, 125, 7, 38);
             drawTime(at, y, lapTimes.getCurrentLap() > 1 ? lapTimes.getLastLapTime() : 0.0f);
             y += line;
-            word(x, y + 3, 250, 73, 6, 17);// GEAR
+            word(x, y + 3, 250, 73, leadfoot ? 5 : 6, 17);// GEAR
             const int gear = std::min(std::max(vehicle->getCarEngine().getCurrentGear(), -1), 4);
-            displayPart(at, y, 231.0f, 2.0f + (gear + 2) * 13.0f, kCellW, kCellH);
+            if(leadfoot)
+            {
+                // Its picture has no gears of their own.
+                rect(at, y, kCellW * kZoom, kCellH * kZoom, 0x0C0D18FF);
+                text(Big, at + kCellW * kZoom / 2, y + 2, 13, gear < 0 ? "R" : gear == 0 ? "N" : number(gear), kWhite, Center);
+            }
+            else
+                displayPart(at, y, 231.0f, 2.0f + (gear + 2) * 13.0f, kCellW, kCellH);
 
             // Not in the original outside of the car: how fast, and how hard the engine works.
             float speed = fabsf(player.getAlignedVelocitySpeedometer());
@@ -630,7 +730,7 @@ namespace WiiFrontEnd
         void background()
         {
             // The loading picture, dark enough to read on.
-            Image* back = load("misc/loading/background.tga");
+            Image* back = load(kPictures[WiiFiles::game()]);
             image(back, 0, 0, 640, 480, 0x5A5A5AFF);
             rect(0, 0, 640, 480, 0x0C0D18A0);
         }
@@ -676,10 +776,10 @@ namespace WiiFrontEnd
             return all;
         }
 
-        void tableRow(float y, bool player)
+        void tableRow(float y, bool player, float high = 25.0f)
         {
             if(player)
-                rect(kLeft - 4, y - 5, kRight - kLeft + 8, 25, kRowBack);
+                rect(kLeft - 4, y - high * 0.2f, kRight - kLeft + 8, high, kRowBack);
         }
 
         void smallCar(const GameState&, const std::string&, float, float) {}
@@ -742,11 +842,9 @@ namespace WiiFrontEnd
 
         enum MainRow
         {
-            MainSingle, MainChampionship, MainTrial,
-#if defined(POWERSLIDE_ONLINE)
-            MainOnline,
-#endif
-            MainRecords, MainQuit, MainCount
+            MainSingle, MainTrial, MainRecords, MainQuit, MainCount,
+            // Not on the menu until they are this game's own: a career, and a server of its own.
+            MainChampionship, MainOnline
         };
 
         // The original's icons in the black squares, at its positions. Each picture holds four 83 line
@@ -760,23 +858,42 @@ namespace WiiFrontEnd
             text(Small, 320, 374, 12, value, kDim, Center);
         }
 
-        MainRow mainScreen()
+        // Another of the games, if its files are there too. False if there is none.
+        bool otherGame(GameState& gs, int by)
+        {
+            for(int step = 1; step < WiiFiles::kGames; ++step)
+            {
+                const int game = (WiiFiles::game() + (by > 0 ? step : WiiFiles::kGames - step)) % WiiFiles::kGames;
+                if(!WiiFiles::has(game))
+                    continue;
+                const int before = WiiFiles::game();
+                freeImages();
+                if(!WiiFiles::choose(game) && !WiiFiles::choose(before))
+                    return false;
+                gs.changeGame();
+                WiiSound::forget();
+                return WiiFiles::game() != before;
+            }
+            return false;
+        }
+
+        MainRow mainScreen(GameState& gs, bool& changed)
         {
             static int row = 0;
-            const char* const names[MainCount] = {"SINGLE RACE", "CHAMPIONSHIP", "TIME TRIAL",
-#if defined(POWERSLIDE_ONLINE)
-                "MULTIPLAYER",
-#endif
-                "BEST LAPS", "QUIT"};
-            const char* const symbols[MainCount] = {"single", "champ", "time",
-#if defined(POWERSLIDE_ONLINE)
-                "single",
-#endif
-                "single", "single"};
-            const float step = 250.0f / MainCount;
+            const char* const names[MainCount] = {"SINGLE RACE", "TIME TRIAL", "BEST LAPS", "QUIT"};
+            const char* const symbols[MainCount] = {"single", "time", "single", "single"};
+            const float step = std::min(250.0f / MainCount, 52.0f);
+            int games = 0;
+            for(int i = 0; i < WiiFiles::kGames; ++i)
+                games += WiiFiles::has(i) ? 1 : 0;
             for(;;)
             {
                 const WiiInput::Controls in = readControls();
+                if((in.left || in.right) && games > 1 && otherGame(gs, in.right ? 1 : -1))
+                {
+                    changed = true;
+                    WiiSound::play(WiiSound::MenuMove);
+                }
                 if(in.up || in.down)
                 {
                     row = cycle(row, in.down ? 1 : -1, 0, MainCount - 1);
@@ -789,7 +906,12 @@ namespace WiiFrontEnd
                 }
                 beginScreen();
                 background();
-                text(Big, 320, 38, 40, "DIRT TRACK RACING", kWhite, Center);
+                fitText(Big, 320, 38, 40, 480, kGameTitles[WiiFiles::game()], kWhite, Center);
+                if(games > 1)
+                {
+                    text(Big, kLeft + 10, 42, 32, "<", kOrange, Left);
+                    text(Big, kRight - 10, 42, 32, ">", kOrange, Right);
+                }
                 text(Small, 320, 84, 14, VERSION, kDim, Center);
                 for(int i = 0; i < MainCount; ++i)
                 {
@@ -797,7 +919,7 @@ namespace WiiFrontEnd
                     rect(150, y, 340, step - 7, i == row ? kButton : kDark);
                     text(Big, 320, y + (step - 28) / 2, 21, names[i], i == row ? kWhite : kDim, Center);
                 }
-                hint("UP/DOWN: CHOOSE    " PICK);
+                hint(games > 1 ? "LEFT/RIGHT: OTHER GAME    UP/DOWN: CHOOSE    " PICK : "UP/DOWN: CHOOSE    " PICK);
                 // The best laps are among the options in the original.
                 iconBar(symbols[row], row == MainRecords ? IconOptions : row == MainQuit ? IconExit : IconMode,
                     (1u << IconTrack) | (1u << IconDriver) | (1u << IconRace));
@@ -858,7 +980,7 @@ namespace WiiFrontEnd
 
     void saveProgress(GameState& gs)
     {
-        FILE* f = fopen(kProgressFile, "wb");
+        FILE* f = fopen(progressFile().c_str(), "wb");
         if(!f)
             return;
         const STRPlayerSettings::PlayerData& player = gs.getPlayerData();
@@ -994,7 +1116,7 @@ namespace WiiFrontEnd
                 const bool race = true;
                 beginScreen();
                 background();
-                title("DIRT TRACK RACING", name);
+                title(kGameTitles[WiiFiles::game()], name);
 
                 Image* picture = NULL;
                 if(here == RowDriver)
@@ -1039,8 +1161,13 @@ namespace WiiFrontEnd
                     {
                         // Two halves of one picture.
                         const std::string at = "tracks/" + trackName(c.track) + "/preview/preview";
-                        image(load(at + "a_m_2.tex"), kLeft + 2, 72, 132, 188);
-                        image(load(at + "b_m_2.tex"), kLeft + 134, 72, 132, 188);
+                        if(WiiFiles::game() == 2)// a whole one
+                            image(load(at + "a_m_1.tex"), kLeft + 2, 72, 264, 188);
+                        else
+                        {
+                            image(load(at + "a_m_2.tex"), kLeft + 2, 72, 132, 188);
+                            image(load(at + "b_m_2.tex"), kLeft + 134, 72, 132, 188);
+                        }
                     }
                     text(Big, kLeft, 276, 22, trackTitle(gs, c.track), kWhite);
                     if(true)
@@ -1158,33 +1285,12 @@ namespace WiiFrontEnd
         WiiSound::init();
         checkFiles(gs);
 
-        std::vector<std::string> drivers = gs.getSTRPowerslide().getArrayValue("", "available characters");
-        if(drivers.empty())
-            drivers.push_back(DirtData::anySkin());
-
+        static bool loaded = false;
 #if defined(POWERSLIDE_ONLINE)
         static std::vector<std::string> sAllDrivers;
 #endif
-        // The first time, start from player.str. After that, from the last race.
-        static bool loaded = false;
+        // The first time, and in another game, start from its settings file. After that, from the last race.
         if(!loaded)
-        {
-            loaded = true;
-            Choice& c = sChoice;
-            c.track = trackIndex(gs.getTrackName());
-            c.driver = c.champDriver = 0;
-            for(size_t i = 0; i < drivers.size(); ++i)
-                if(lower(drivers[i]) == lower(gs.getPlayerCar().getCharacterName()))
-                    c.driver = static_cast<int>(i);
-            c.level = std::min(static_cast<int>(gs.getAIStrength()), 3);
-            c.opponents = static_cast<int>(gs.getAICount());
-            c.laps = std::min<int>(std::max<int>(gs.getLapsCount(), 1), 10);
-            c.gears = gs.getTransmissionType() == trManual ? 0 : 1;
-            c.units = gs.isKMPh() ? 1 : 0;
-            c.champLevel = 0;
-            loadChoice(c, drivers);
-            loadProgress(gs);
-
             if(FILE* f = fopen("sd:/menu_test.txt", "rb"))
             {
                 char line[1024] = "";
@@ -1192,12 +1298,45 @@ namespace WiiFrontEnd
                     sScript = line;
                 fclose(f);
             }
+        std::vector<std::string> drivers;
+        const auto start = [&]()
+        {
+            drivers = gs.getSTRPowerslide().getArrayValue("", "available characters");
+            if(drivers.empty())
+                drivers.push_back(DirtData::anySkin());
+            Choice& c = sChoice;
+            c.track = trackIndex(gs.getTrackName());
+            c.driver = c.champDriver = 0;
+            for(size_t i = 0; i < drivers.size(); ++i)
+                if(lower(drivers[i]) == lower(gs.getPlayerCar().getCharacterName()))
+                    c.driver = static_cast<int>(i);
+        };
+        start();
+        if(!loaded)
+        {
+            loaded = true;
+            Choice& c = sChoice;
+            c.level = std::min(static_cast<int>(gs.getAIStrength()), 3);
+            c.opponents = static_cast<int>(gs.getAICount());
+            c.laps = std::min<int>(std::max<int>(gs.getLapsCount(), 1), 50);
+            c.gears = gs.getTransmissionType() == trManual ? 0 : 1;
+            c.units = gs.isKMPh() ? 1 : 0;
+            c.champLevel = 0;
+            loadChoice(c, drivers);
+            loadProgress(gs);
         }
 
         WiiGX::Renderer::getInstance().setClearColor(0, 0, 0, 255);
         for(;;)
         {
-            switch(mainScreen())
+            bool changed = false;
+            const MainRow picked = mainScreen(gs, changed);
+            if(changed)
+            {
+                start();
+                loadChoice(sChoice, drivers);
+            }
+            switch(picked)
             {
             case MainSingle: sMode = ModeRaceSingle; break;
             case MainChampionship: sMode = ModeRaceChampionship; break;
@@ -1225,7 +1364,20 @@ namespace WiiFrontEnd
             keepInTouch();
 #endif
         beginScreen();
-        image(load("misc/loading/background.tga"), 0, 0, 640, 480);
+        image(load(kPictures[WiiFiles::game()]), 0, 0, 640, 480);
+        if(WiiFiles::game() > 0)
+        {
+            // Their pictures have the game's name in the middle, so all of it goes below.
+            const float y = WiiFiles::game() == 1 ? 386.0f : 418.0f;
+            rect(0, y - 8, 640, 50, 0x000000A0);
+            fitText(Big, 320, y, 22, 560, trackTitle(gs, trackIndex(gs.getTrackName())), kWhite, Center);
+            fitText(Small, 320, y + 26, 13, 560, driverTitle(gs.getPlayerCar().getCharacterName()) + "  -  " +
+                carTitle(gs, gs.getPlayerCar().getCharacterName()), kDim, Center);
+            rect(85, y - 18, 470, 10, 0x000000C0);
+            rect(87, y - 16, 466 * std::min(std::max(done, 0.0f), 1.0f), 6, kOrange);
+            endScreen();
+            return;
+        }
         text(Big, 320, 214, 34, trackTitle(gs, trackIndex(gs.getTrackName())), kWhite, Center);
         text(Small, 320, 262, 16, driverTitle(gs.getPlayerCar().getCharacterName()) + "  -  " + carTitle(gs, gs.getPlayerCar().getCharacterName()), kDim, Center);
         if(sMode == ModeRaceTimetrial)
@@ -1264,16 +1416,8 @@ namespace WiiFrontEnd
         sLastVelocity = Ogre::Vector3::ZERO;
         sOnline = OnlineState();
 
-        WiiSound::Curve curves[3];
-        std::vector<std::string> others;
-        for(int i = 0; i < 3; ++i)
-        {
-            curves[i].pitch = gs.getPlayerCar().getSoundCurve("frequency " + number(i));
-            curves[i].volume = gs.getPlayerCar().getSoundCurve("volume " + number(i));
-        }
-        for(size_t q = 0; q < gs.getRivalCount(); ++q)
-            others.push_back("cars/" + lower((gs.getRival(q) ? static_cast<const PSBaseCar*>(gs.getRival(q)) : &gs.getPlayerCar())->getCarPath(gs)));
-        WiiSound::startRace("cars/" + lower(gs.getPlayerCar().getCarPath(gs)), curves, others);
+        const DirtData::Car* car = carOf(gs.getPlayerCar().getCharacterName());
+        WiiSound::startRace(car ? lower(car->kind) : std::string(), gs.getRivalCount());
     }
 
     void raceEnded()
@@ -1395,6 +1539,8 @@ namespace WiiFrontEnd
     bool results(const GameState& gs, const finishBoardVec& board, bool championship)
     {
         const std::vector<std::string> options = championship ? list("CONTINUE") : list("RACE AGAIN", "BACK TO MENU");
+        // Sixteen cars are closer together than twelve.
+        const float step = std::min(26.0f, 320.0f / std::max<size_t>(board.size(), 1)), size = std::min(16.0f, step - 4.0f);
         int choice = 0;
         WiiGX::Renderer::getInstance().setClearColor(0, 0, 0, 255);
         while(!pick(readControls(), choice, options.size()))
@@ -1402,7 +1548,7 @@ namespace WiiFrontEnd
             beginScreen();
             background();
             title("RESULTS", trackTitle(gs, trackIndex(gs.getTrackName())));
-            rect(kLeft - 6, 60, kRight - kLeft + 12, 32.0f + board.size() * 26.0f, kDark);
+            rect(kLeft - 6, 60, kRight - kLeft + 12, 32.0f + board.size() * step, kDark);
             text(Small, 76, 66, 14, "DRIVER", kDim);
             text(Small, 290, 66, 14, "CAR", kDim);
             text(Small, 494, 66, 14, "TIME", kDim, Right);
@@ -1410,14 +1556,14 @@ namespace WiiFrontEnd
             for(size_t i = 0; i < board.size(); ++i)
             {
                 const finishBoardElement& e = board[i];
-                const float y = 91 + i * 26.0f;
+                const float y = 91 + i * step;
                 const u32 colour = e.mIsPlayer ? kOrange : kWhite;
-                tableRow(y, e.mIsPlayer);
-                text(Small, 62, y, 16, number(i + 1), colour, Right);
-                fitText(Small, 76, y, 16, 206, driverTitle(e.mCharName), colour);
-                fitText(Small, 290, y, 16, 118, carTitle(gs, e.mCharName), colour);
-                text(Small, 494, y, 16, e.mRaceTime > 0.0f ? clock(e.mRaceTime) : "DNF", colour, Right);
-                text(Small, kRight - 4, y, 16, clock(e.mBestLapTime), colour, Right);
+                tableRow(y, e.mIsPlayer, step - 1.0f);
+                text(Small, 62, y, size, number(i + 1), colour, Right);
+                fitText(Small, 76, y, size, 206, driverTitle(e.mCharName), colour);
+                fitText(Small, 290, y, size, 118, carTitle(gs, e.mCharName), colour);
+                text(Small, 494, y, size, e.mRaceTime > 0.0f ? clock(e.mRaceTime) : "DNF", colour, Right);
+                text(Small, kRight - 4, y, size, clock(e.mBestLapTime), colour, Right);
             }
             buttons(options, choice);
             endScreen();
