@@ -595,6 +595,61 @@ namespace DirtData
         return true;
     }
 
+    namespace
+    {
+        struct Lanes { std::vector<float> angle, reach[2], grip[2]; float at[2], start, turnBack; } sLanes;
+    }
+
+    void useTrack(const std::string& folder)
+    {
+        sLanes = Lanes();
+        sLanes.turnBack = 1.0f;
+        Settings s;
+        if(!settings("data/tracks/" + folder + "/track.str", s))
+            return;
+        sLanes.turnBack = s.number("AI lap times", "race wheel align", 1.0f);
+        const std::vector<float> at = s.numbers("Grip", "Pos");
+        sLanes.at[0] = at.size() > 1 ? at[0] : 0.0f;
+        sLanes.at[1] = at.size() > 1 ? at[1] : 0.0f;
+        sLanes.start = s.number("Grip", "Start Angle", 0.0f);
+        sLanes.angle = s.numbers("Grip", "Angle");
+        const char* const names[2] = {"Inner ", "Outer "};
+        for(int i = 0; i < 2; ++i)
+        {
+            sLanes.reach[i] = s.numbers("Grip", std::string(names[i]) + "Radius");
+            sLanes.grip[i] = s.numbers("Grip", std::string(names[i]) + "Grip");
+            if(sLanes.reach[i].size() < sLanes.angle.size() || sLanes.grip[i].size() < sLanes.angle.size())
+                sLanes.angle.clear();
+        }
+    }
+
+    float turnBack() { return sLanes.turnBack; }
+
+    float laneGrip(float x, float z)
+    {
+        const size_t n = sLanes.angle.size();
+        if(n < 2)
+            return 1.0f;
+        x -= sLanes.at[0];
+        z -= sLanes.at[1];
+        float a = atan2f(z, x) * 0.159155f + sLanes.start + 0.5f;
+        a -= floorf(a);
+        size_t next = 1;
+        while(next < n && a >= sLanes.angle[next])
+            ++next;
+        const size_t here = next - 1;
+        const float end = next < n ? sLanes.angle[next] : 1.0f, part = (a - sLanes.angle[here]) / std::max(end - sLanes.angle[here], 0.0001f);
+        next %= n;
+        float reach[2], grip[2];
+        for(int i = 0; i < 2; ++i)
+        {
+            reach[i] = sLanes.reach[i][here] * (1.0f - part) + sLanes.reach[i][next] * part;
+            grip[i] = sLanes.grip[i][here] * (1.0f - part) + sLanes.grip[i][next] * part;
+        }
+        const float out = std::min(std::max((sqrtf(x * x + z * z) - reach[0]) / std::max(reach[1] - reach[0], 0.0001f), 0.0f), 1.0f);
+        return grip[0] * (1.0f - out) + grip[1] * out;
+    }
+
     const std::vector<Track>& tracks() { return sTracks; }
     const std::vector<Car>& cars() { return sCars; }
     const std::vector<Skin>& skins() { return sSkins; }

@@ -49,6 +49,11 @@ namespace DirtData
     std::string anySkin();
     bool settings(const std::string& path, Settings& out);
 
+    // Dirt Track Racing 2: how well the track holds, by how far round it and how far out a car is. 1 in the other games.
+    void useTrack(const std::string& folder);
+    float laneGrip(float x, float z);// left hand
+    float turnBack();// how much harder a car can be turned back out of a slide
+
     // True if the path is one that is made here; the bytes stay until the next one is asked for.
     bool make(const std::string& path, const Bytes*& bytes);
 }

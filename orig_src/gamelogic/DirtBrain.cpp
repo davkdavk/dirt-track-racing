@@ -9,7 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-struct DirtBrainPoint { Ogre::Vector3 position, tangent; float bend; };
+// pace: how fast to go there at most. 1 is as fast as it can.
+struct DirtBrainPoint { Ogre::Vector3 position, tangent; float bend, pace; };
 struct DirtBrainLine
 {
     std::vector<DirtBrainPoint> points;
@@ -34,9 +35,11 @@ struct DirtBrain::Track
 
 namespace
 {
-    const size_t kInputs = 20, kNodes = 33, kGrid = 16;
-    // What the nodes after the inputs are for.
-    enum { OutThrottle = 20, OutSteering = 21, OutNear = 22, OutFar = 23 };
+    const size_t kGrid = 16;
+    // Leadfoot's nets see a little less. The first nodes after the inputs are throttle, steering, and how far to look, near
+    // and far; one more, then those in between.
+    size_t inputs() { return WiiFiles::game() == 2 ? 18 : 20; }
+    size_t nodes() { return inputs() + 13; }
 
     bool readFile(const std::string& path, std::vector<unsigned char>& out)
     {
@@ -65,12 +68,12 @@ namespace
     {
         std::vector<unsigned char> in;
         const size_t head = 0x7C, node = 0x74, curve = 0x7C, rest = 0x24, link = 24;
-        if(!readFile(path, in) || word(in, 4) != kInputs || word(in, 8) != kNodes ||
-           in.size() < head + kNodes * (node + link) + 5 * curve + rest)
+        if(!readFile(path, in) || word(in, 4) != inputs() || word(in, 8) != nodes() ||
+           in.size() < head + nodes() * (node + link) + 5 * curve + rest)
             return false;
-        const size_t curves = head + kNodes * node, links = curves + 5 * curve + rest;
-        net.nodes.resize(kNodes);
-        for(size_t i = 0; i < kNodes; ++i)
+        const size_t curves = head + nodes() * node, links = curves + 5 * curve + rest;
+        net.nodes.resize(nodes());
+        for(size_t i = 0; i < nodes(); ++i)
         {
             DirtBrainNet::Node& n = net.nodes[i];
             n.first = real(in, head + i * node);
@@ -78,7 +81,7 @@ namespace
             {
                 n.weight[k] = real(in, head + i * node + 8 + k * 16);
                 const unsigned int from = word(in, links + i * link + k * 4);
-                if(from >= kNodes)
+                if(from >= nodes())
                     return false;
                 n.from[k] = static_cast<unsigned short>(from);
             }
@@ -94,6 +97,17 @@ namespace
                 net.curves[c].table[k] = real(in, curves + c * curve + 0x24 + k * 4);
         }
         return true;
+    }
+
+    // How Dirt Track Racing 2 makes a level into a pace.
+    float eased(float d)
+    {
+        static const float kTable[11] = {0.0f, 0.025f, 0.058f, 0.096f, 0.146f, 0.204f, 0.276f, 0.364f, 0.484f, 0.662f, 1.0f};
+        if(d >= 1.0f)
+            return d;
+        d = d < 0.0f ? 0.0f : d * 10.0f;
+        const int i = std::min(static_cast<int>(d), 9);
+        return kTable[i] + (kTable[i + 1] - kTable[i]) * (d - static_cast<float>(i));
     }
 
     float clamp(float v, float low, float high) { return v < low ? low : v > high ? high : v; }
@@ -115,8 +129,12 @@ DirtBrain::TrackPtr DirtBrain::load(const std::string& name)
     for(int line = 0; line < 4 && at + 4 <= in.size(); ++line)
     {
         // Dirt Track Racing 2 writes the count below zero, and one number more with each point.
+        // Leadfoot has what kind it is, 2, before the number.
+        const bool stadium = WiiFiles::game() == 2;
+        if(stadium)
+            at += 4;
         const int written = static_cast<int>(word(in, at));
-        const size_t count = static_cast<size_t>(abs(written)), each = written < 0 ? 32 : 28;
+        const size_t count = static_cast<size_t>(abs(written)), each = written < 0 || stadium ? 32 : 28;
         at += 4;
         if(count > 1000 || at + count * each > in.size())
             break;
@@ -125,7 +143,8 @@ DirtBrain::TrackPtr DirtBrain::load(const std::string& name)
             DirtBrainPoint p;
             p.position = Ogre::Vector3(real(in, at), real(in, at + 4), real(in, at + 8));
             p.tangent = Ogre::Vector3(real(in, at + 12), real(in, at + 16), real(in, at + 20));
-            p.bend = real(in, at + 24);
+            p.bend = stadium ? 0.0f : real(in, at + 24);
+            p.pace = stadium ? real(in, at + 24) : written < 0 ? real(in, at + 28) : 1.0f;
             track->lines[line].points.push_back(p);
         }
     }
@@ -133,7 +152,15 @@ DirtBrain::TrackPtr DirtBrain::load(const std::string& name)
         return TrackPtr();
 
     std::vector<unsigned char> list;
-    if(!readFile(folder + "ai/chareasy/select.txt", list) && !readFile("data/ai/select.txt", list))
+    if(WiiFiles::game() == 2)
+    {
+        DirtData::Settings which;
+        if(!DirtData::settings(folder + "ai/chareasy/select.str", which))
+            DirtData::settings("data/ai/select.str", which);
+        const std::string text = which.get("AI Params", "Slot Numbers", "{0}");
+        list.assign(text.begin(), text.end());
+    }
+    else if(!readFile(folder + "ai/chareasy/select.txt", list) && !readFile("data/ai/select.txt", list))
         return TrackPtr();
     list.push_back(0);
     const char* text = reinterpret_cast<const char*>(&list[0]);
@@ -174,7 +201,7 @@ DirtBrain::TrackPtr DirtBrain::load(const std::string& name)
 }
 
 DirtBrain::DirtBrain() : mNet(0), mSlot(0), mSteps(0), mSeed(1), mLine(0), mNextLine(0), mBlend(0.0f), mMostThrottle(1.0f), mReach(1.0f),
-    mPower(1.0f), mSpeed(0.75f), mPowerSense(0.0985f), mWall(0.0f), mWallSteer(0.0f), mHoldBack(0.0f), mAside(0.0f),
+    mPower(1.0f), mLevel(1.0f), mSense(15.0f), mSteer(0.0f), mLineTime(0), mInAir(0), mSpeed(0.75f), mPowerSense(0.0985f), mWall(0.0f), mWallSteer(0.0f), mHoldBack(0.0f), mAside(0.0f),
     mLastRight(Ogre::Vector3::ZERO), mPlaced(false), mSettled(false)
 {
     for(int i = 0; i < kLines; ++i)
@@ -195,6 +222,20 @@ void DirtBrain::start(const TrackPtr& track, size_t slot, float skill, const std
     mReach = d > 1.0f ? 1.0f + (d - 1.0f) * 0.05f : 0.8f + 0.2f * d;
     mMostThrottle = d > 1.0f ? 1.0f : 0.55f + 0.45f * d;
     mPower = d > 1.0f ? 1.0f + (d - 1.0f) * 0.6f : 1.0f;
+    mLevel = d;
+    if(WiiFiles::game() == 1)
+    {
+        mLevel = skill;
+        mLine = static_cast<int>(mSlot & 1u);
+        mLineTime = static_cast<int>(random(0.0f, 1.0f) * 1500.0f);
+        if(track.get() && track->lines[mLine].points.size() < 3)
+            mLine = 0;
+    }
+    else if(WiiFiles::game() == 2 && d <= 1.0f)
+    {
+        mReach = 0.85f + 0.15f * d;
+        mMostThrottle = 0.52f + 0.48f * d;
+    }
     if(!track.get())
         return;
     const DirtBrainNet& net = track->nets[mNet];
@@ -208,6 +249,25 @@ void DirtBrain::settle(float engine, float hardness)
     if(mSettled)
         return;
     mSettled = true;
+    if(WiiFiles::game() == 1)
+    {
+        //451A60, 451D20. All computer cars have the strongest class's engine, and the level takes the difference off.
+        const float more = 710.0f / engine;
+        float d = mLevel * (1.0f - (more - 1.0f) * 0.2236f);
+        if(mTrack.get())
+            d *= engine < 500.0f ? mTrack->pureSkill : engine < 660.0f ? mTrack->productionSkill : mTrack->raceSkill;
+        d = eased(d);
+        mMostThrottle = std::min(0.15f + 0.85f * d, 1.0f);
+        mReach = 0.8f + 0.2f * d;
+        mPower = (d > 1.0f ? 1.0f + (d - 1.0f) * 0.6f : 1.0f) * (1.0f + hardness * 0.3f) * more;
+        mSense = d < 1.0f ? 15.0f * (2.0f - d) : 15.0f;
+        return;
+    }
+    if(WiiFiles::game() == 2)
+    {
+        mPower *= 172.0f / engine;
+        return;
+    }
     mPower *= 1.0f + hardness * 0.3f;
     const float much = (engine * 0.00056338f * mMostThrottle * mPower - 0.186f) * 5.37634f;
     if(much > 0.0f)
@@ -294,20 +354,21 @@ void DirtBrain::between(const DirtBrainLine& line, size_t place, const Ogre::Vec
     }
 }
 
-DirtBrain::Ahead DirtBrain::at(const DirtBrainLine& line, size_t from, float t, float& bend)
+DirtBrain::Ahead DirtBrain::at(const DirtBrainLine& line, size_t from, float t, float& bend, float& pace)
 {
     const std::vector<DirtBrainPoint>& p = line.points;
     const size_t n = p.size();
     const float t2 = t * t, t3 = t2 * t;
     const float w[4] = {-0.5f * t3 + t2 - 0.5f * t, 1.5f * t3 - 2.5f * t2 + 1.0f, -1.5f * t3 + 2.0f * t2 + 0.5f * t, 0.5f * t3 - 0.5f * t2};
     Ahead a = {Ogre::Vector3::ZERO, Ogre::Vector3::ZERO};
-    bend = 0.0f;
+    bend = pace = 0.0f;
     for(size_t k = 0; k < 4; ++k)
     {
         const DirtBrainPoint& q = p[(from + n - 1 + k) % n];
         a.position += q.position * w[k];
         a.tangent += q.tangent * w[k];
         bend += q.bend * w[k];
+        pace += q.pace * w[k];
     }
     return a;
 }
@@ -353,10 +414,12 @@ void DirtBrain::think(size_t first, size_t last)
 
 DirtBrain::Controls DirtBrain::drive(const Senses& s)
 {
-    Controls controls = {0.0f, 0.0f, 0.0f};
+    Controls controls = {0.0f, 0.0f, 0.0f, Ogre::Vector3::ZERO};
     if(!mTrack.get())
         return controls;
     const Body& car = s.car;
+    const bool second = WiiFiles::game() == 1, stadium = WiiFiles::game() == 2;
+    const size_t first = inputs();
     if(!mPlaced)
         findPlaces(car.position);
     followPlaces(car.position);
@@ -364,14 +427,27 @@ DirtBrain::Controls DirtBrain::drive(const Senses& s)
     // How far ahead it looks is up to the net, from the last step.
     const float impulse = car.impulse.length(), speed = std::max(impulse * car.inverseMass, 0.0001f);
     const float power = s.power * 0.00056338f;
-    float nearLook = mOut[OutNear] + 0.25f, farLook = mOut[OutFar] + 1.0f, scale = 1.0f;
-    if(mReach < 1.0f)
+    float nearLook = mOut[first + 2] + 0.25f, farLook = mOut[first + 3] + 1.0f, scale = 1.0f;
+    if(second)
+    {
+        // The second game does without the net: it looks by its speed, and steers by a sum of what it sees.
+        nearLook = sqrtf(speed) * 0.2f + 0.25f;
+        farLook = sqrtf(speed) * 0.175f + 1.0f;
+        scale = (speed * 0.37f + 0.03f) * 0.7f;
+    }
+    else if(stadium)
+        scale = 0.812f * (speed * 0.37f + 0.03f);
+    else if(mReach < 1.0f)
         scale *= (1.0f - mReach) * 0.25f + 1.0f;
     mSpeed = speed < mSpeed ? speed : mSpeed * 0.998f + speed * 0.002f;
     mPowerSense = mPowerSense * 0.998f + mPower * power * 0.002f;
-    if(mSpeed < 1.5f)
+    if(second || stadium)
+        ;
+    else if(mSpeed < 1.5f)
         scale *= mSpeed * 0.666667f * 0.7f + 0.3f;
-    if(mTrack->reachSlow * 0.197f > mPowerSense)
+    if(second || stadium)
+        ;
+    else if(mTrack->reachSlow * 0.197f > mPowerSense)
     {
         const float part = mPowerSense * 5.07614f * 0.6f;
         scale *= mPower * power < 0.1859f ? 1.0f - mTrack->reach * 0.6f + part * mTrack->reach : part + 0.4f;
@@ -383,11 +459,22 @@ DirtBrain::Controls DirtBrain::drive(const Senses& s)
     // Now and then it changes to another of the recorded lines.
     if(mBlend > 0.0f)
     {
-        mBlend += 0.005f;
+        mBlend += second ? 0.007f : stadium ? 0.01f : 0.005f;
         if(mBlend >= 1.0f)
         {
             mBlend = 0.0f;
             mLine = mNextLine;
+        }
+    }
+    else if(second)
+    {
+        // Two lines, low and high: it stays on either for a while.
+        if(--mLineTime < 0)
+        {
+            mNextLine = mLine == 0 ? 1 : 0;
+            mLineTime = static_cast<int>(random(0.0f, 1.0f) * (mNextLine == 1 ? 1500.0f : 3500.0f));
+            if(mTrack->lines[mNextLine].points.size() > 2)
+                mBlend = 0.007f;
         }
     }
     else if(random(0.0f, 1.0f) < 0.017f)
@@ -405,28 +492,42 @@ DirtBrain::Controls DirtBrain::drive(const Senses& s)
     }
 
     Ahead ahead[2] = {{Ogre::Vector3::ZERO, Ogre::Vector3::ZERO}, {Ogre::Vector3::ZERO, Ogre::Vector3::ZERO}};
-    float turn = 0.0f;
+    float turn = 0.0f, pace = 0.0f, wide = 0.0f, back = 0.0f;
     for(int which = 0; which < (mBlend > 0.0f ? 2 : 1); ++which)
     {
         const int lineIndex = which ? mNextLine : mLine;
         const DirtBrainLine& line = mTrack->lines[lineIndex];
         const float weight = which ? mBlend : 1.0f - mBlend;
         size_t from;
-        float part, bend, unused;
+        float part, bend, fast, unused;
         between(line, mPlace[lineIndex], car.position, from, part);
-        at(line, from, part, bend);
+        const Ahead here = at(line, from, part, bend, fast);
         turn += powf(2.0f, bend) * weight;
+        pace += fast * weight;
+        if(second || stadium)
+        {
+            // Out of the bend and not going round it: it steers back in.
+            const Ogre::Vector3 to = here.position - car.position;
+            wide += (to.z * here.tangent.x - here.tangent.z * to.x) * weight;
+            const Ogre::Vector3 &t = line.points[from].tangent, &n = line.points[(from + 1) % line.points.size()].tangent;
+            if(car.impulse.dotProduct(to) >= 0.0f && impulse > 0.001f)
+            {
+                const float side = wide > 0.0f ? -1.0f : 1.0f, bends = (t.x * n.z - n.x * t.z) * side;
+                if(bends > 0.0f)
+                    back -= side * clamp((1.0f - car.impulse.dotProduct(here.tangent) / impulse) * bends * bends * 50.0f, 0.0f, 0.8f);
+            }
+        }
         for(int k = 0; k < 2; ++k)
         {
             size_t there = from;
             float into = part;
             walk(line, there, into, looks[k]);
-            const Ahead a = at(line, there, into, unused);
+            const Ahead a = at(line, there, into, unused, unused);
             ahead[k].position += (a.position - car.position) * weight;
             ahead[k].tangent += a.tangent * weight;
         }
     }
-    if(mPowerSense < 0.197f && turn > 1.0f)
+    if(!second && !stadium && mPowerSense < 0.197f && turn > 1.0f)
         turn = (turn - 1.0f) * (mPowerSense * 5.07614f * 0.6f + 0.4f) + 1.0f;
 
     Ogre::Vector3 going = Ogre::Vector3::ZERO, side = Ogre::Vector3::ZERO;
@@ -446,16 +547,20 @@ DirtBrain::Controls DirtBrain::drive(const Senses& s)
     in[4] = car.up.x * car.forward.z * over - car.up.z * car.forward.x * over;
     in[5] = car.forward.y;
     in[6] = car.up.y;
-    in[7] = mLastRight.dotProduct(car.forward) * 15.0f;
+    in[7] = mLastRight.dotProduct(car.forward) * mSense;
     in[8] = from(car.forward);
     in[9] = from(ahead[0].tangent) * turn;
     in[10] = from(ahead[1].tangent) * turn;
     in[11] = 1.0f;
     in[12] = random(-1.0f, 1.0f);
-    in[16] = from(ahead[0].position) * turn;
-    in[17] = from(ahead[1].position) * turn;
-    in[18] = s.slipSide * s.frontSlip;
-    in[19] = std::min(s.rearSlip, 4.0f);
+    // Leadfoot's have nothing about who is beside them, so the rest moves up by two.
+    const size_t last = first - 4;
+    in[last] = from(ahead[0].position) * turn;
+    in[last + 1] = from(ahead[1].position) * turn;
+    in[last + 2] = s.slipSide * s.frontSlip;
+    in[last + 3] = std::min(s.rearSlip, 4.0f);
+    if(stadium)
+        in[3] *= 0.934f;
     mLastRight = car.right;
 
     // Who is in front: held back by anyone it is about to hit, and the nearest is seen by the net.
@@ -475,18 +580,22 @@ DirtBrain::Controls DirtBrain::drive(const Senses& s)
             const float closing = (car.impulse - other.impulse).dotProduct(to), straight = car.forward.dotProduct(to);
             const float danger = straight * 6.0f / distance + closing / distance;
             const float along = car.impulse.x * car.impulse.x + car.impulse.z * car.impulse.z;
-            if(danger > 0.3f && along > 0.0f)
+            const float careful = second ? 0.5f : 0.3f;
+            if(danger > careful && along > 0.0f && (!second || speed > 0.1f))
             {
                 const float miss = ((car.position.z - other.position.z) * car.impulse.x - (car.position.x - other.position.x) * car.impulse.z) *
                     distance / along;
                 if(fabsf(miss) < 9.0f)
-                    mHoldBack = std::max(mHoldBack, (danger - 0.3f) * (closing + 30.0f) * 0.04f * (straight * 0.9f + 0.1f));
+                    mHoldBack = std::max(mHoldBack, (danger - careful) * (closing + 30.0f) * 0.04f * (straight * 0.9f + 0.1f) * (stadium ? 0.3f : 1.0f) +
+                        (second && straight > 0.6f ? std::max((straight - 0.4f) * 70.0f / distance - 1.0f, 0.0f) : 0.0f));
             }
         }
         if(squared > 0.0f && squared < least)
             least = squared, nearest = &other;
     }
-    in[13] = in[14] = in[15] = 0.0f;
+    in[13] = 0.0f;
+    if(!stadium)
+        in[14] = in[15] = 0.0f;
     mAside = 0.0f;
     if(nearest)
     {
@@ -504,20 +613,50 @@ DirtBrain::Controls DirtBrain::drive(const Senses& s)
                 relative.normalise();
             crossing = nearness(relative.dotProduct(to.crossProduct(car.up))) * press;
         }
-        in[13] = across * press * -1.5f;
-        in[14] = press;
-        in[15] = crossing * 2.0f;
+        if(stadium)
+            in[13] = press;
+        else
+        {
+            in[13] = across * press * -1.5f;
+            in[14] = press;
+            in[15] = crossing * 2.0f;
+        }
         mAside = (car.right.dotProduct(to) < 0.0f ? -1.0f : 1.0f) * (250.0f / (distance * distance + 100.0f) + std::max(press, 0.0f)) * 0.225f;
+        if(second)
+            mAside = distance > 100.0f ? 0.0f : (50.0f - distance) * 0.00225f;
     }
 
-    think(25, kNodes - 1);
-    think(20, 24);
-
-    float throttle = std::min(mOut[OutThrottle], 1.0f), brake = 0.0f, steering = mOut[OutSteering];
+    mInAir = s.onRoad > (stadium ? 0 : 2) ? 0 : mInAir + 1;
+    float throttle, brake = 0.0f, steering;
+    if(second)
+    {
+        //4525D0
+        const float a = (in[19] * 0.255872f + in[17] * 0.484733f + in[1] * 1.13597f + in[16] * 0.911958f) * 7.519f, much = fabsf(a);
+        steering = ((much * much - much - 1.0f) / (much * much + much + 1.0f) + 1.0f) * (a < 0.0f ? -1.0f : 1.0f) * 0.76f +
+            in[7] * 0.755872f - in[18] * 0.1f - in[8] * 2.6f + in[10] * 4.35f + in[9] * 0.25f - in[0] * 2.3f - in[6] * 0.765992f - in[16] * 0.515992f;
+        throttle = mInAir < 20 ? 1.0f : 0.0f;
+    }
+    else
+    {
+        think(first + 5, nodes() - 1);
+        think(first, first + 4);
+        throttle = std::min(mOut[first], 1.0f);
+        steering = mOut[first + 1];
+    }
     if(throttle < 0.0f)
     {
         brake = clamp(-0.5f - throttle, 0.0f, 1.0f);
         throttle = 0.0f;
+    }
+    if((second || stadium) && pace < 1.0f)
+    {
+        if(second && mReach < 1.0f)
+            pace *= 1.0f - (1.0f - mReach) * 0.7035f;
+        const float most = pace * (second ? 6.0f : 4.5f);
+        if(speed > most)
+            throttle = 0.0f;
+        if(speed > most * (second ? 1.03f : 1.1f))
+            brake = 1.0f;
     }
     if(wantsFeeler())
     {
@@ -525,21 +664,60 @@ DirtBrain::Controls DirtBrain::drive(const Senses& s)
         mWall = s.wallDepth;
         mWallSteer = clamp(((0.5f + 1.0f - calm + 0.3f) * s.wallDepth + closer) * 0.025f, -0.5f, 0.5f);
     }
-    steering += mWallSteer + mAside;
-    throttle = std::max(throttle - mHoldBack, 0.0f);
+    // The later games have the inside edge of the track as well. Whoever is over it is steered and pushed back.
+    float inside = 0.0f;
+    const DirtBrainLine& edge = mTrack->lines[3];
+    if((second || stadium) && edge.points.size() > 3)
+    {
+        size_t from;
+        float part, unused, unusedToo;
+        between(edge, mPlace[3], car.position, from, part);
+        const Ahead here = at(edge, from, part, unused, unusedToo);
+        const Ogre::Vector3 to = here.position - car.position;
+        const float deep = to.x * here.tangent.z - here.tangent.x * to.z;
+        if(deep > 0.0f && (second || to.squaredLength() < 3600.0f))
+        {
+            inside = std::min((std::max(here.tangent.x * car.impulse.z - here.tangent.z * car.impulse.x, 0.0f) * 0.015f + 0.01f) * deep, 0.75f);
+            controls.push = Ogre::Vector3(here.tangent.z, 0.0f, -here.tangent.x) * (inside * 2.0f);
+            mHoldBack = std::max(mHoldBack, inside);
+        }
+    }
+    steering += mWallSteer + back + (inside > 0.0f ? -inside : mAside);
+    throttle -= mHoldBack;
     mHoldBack = 0.0f;
+    if(second)
+    {
+        throttle = std::max(throttle, 0.2f - speed);
+        if(throttle < 0.0f)
+            brake = std::min(brake - throttle, 1.0f);
+    }
+    throttle = std::max(throttle, 0.0f);
     // No use in turning wheels further that slide already.
     if(s.slipSide * steering > 0.0f)
         steering /= 1.0f + std::max(std::min(s.frontSlip, 6.5f) - 1.5f, 0.0f);
     const float straight = impulse > 0.0f ? fabsf(car.forward.dotProduct(going)) : 1.0f;
-    if(straight < 0.9f)
-        throttle = std::max(throttle - (0.9f - straight) * 1.65f * (speed > 4.0f ? 1.0f : speed * 0.25f), 0.0f);
+    const float square = second ? 0.75f : stadium ? 0.85f : 0.9f;
+    if(straight < square)
+        throttle = std::max(throttle - (square - straight) * (second ? 1.05f : stadium ? 1.0f : 1.65f) * (speed > 4.0f ? 1.0f : speed * 0.25f), 0.0f);
     throttle = std::min(throttle, mMostThrottle);
 
+#ifdef BRAIN_LOG
+    if(mSlot == 0 && mSteps % 15 == 0)
+        WiiDebugLog("[BRAIN] v=%.2f pace=%.2f line=%d wide=%.0f str=%.2f thr=%.2f brk=%.2f st=%.2f raw=%.2f back=%.2f in=%.2f wall=%.2f fs=%.1f rs=%.1f i0=%.2f i1=%.2f i8=%.2f i10=%.2f i16=%.2f i17=%.2f upy=%.2f\n", speed, pace, mLine, wide, straight, throttle, brake,
+            clamp(steering, -0.9f, 0.9f), mOut[0], back, inside, mWallSteer, s.frontSlip, s.rearSlip, in[0], in[1], in[8], in[10], in[16], in[17], car.up.y);
+#endif
     ++mSteps;
     controls.throttle = throttle;
     controls.brake = brake;
-    controls.steering = clamp(steering, -0.9f, 0.9f);
+    steering = clamp(steering, -0.9f, 0.9f);
+    if(stadium && mInAir > 19)
+        steering *= 0.25f;
+    if(second || stadium)
+        steering = clamp(steering, mSteer - 0.3f, mSteer + 0.3f);
+    if(!(fabsf(steering) < 2.0f))
+        steering = 0.0f;
+    mSteer = steering;
+    controls.steering = steering;
     if(!(controls.steering > -1.0f) || !(controls.throttle > -1.0f))// not a number
         controls.steering = controls.throttle = 0.0f;
     return controls;

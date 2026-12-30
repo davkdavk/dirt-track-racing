@@ -109,6 +109,11 @@ public:
     void setAngularImpulse(const Ogre::Vector3& val);//multiplayer
 
     void zeroImpulses();
+    // Before the start: a car may come down on its wheels, but goes nowhere.
+    void holdStill();
+    void pushAside(const Ogre::Vector3& push) {mImpulseLinearInc += push;}
+    void hitByCar(const Ogre::Vector3& rotAxis, const Ogre::Vector3& impulse);
+    void pressOfAir();
     void setSlipStreamFactor(Ogre::Real val){mSlipStreamFactor = val;}
     Ogre::Real getSlipStreamFactor() const {return mSlipStreamFactor;}
     void setCollisionSteeringAdditionalParam(Ogre::Real val) {mCollisionSteeringAdditionalParam = val;}

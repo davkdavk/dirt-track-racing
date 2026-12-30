@@ -164,7 +164,7 @@ void Physics::internalTimeStep(GameState& gameState)
             {
                 if((*i).second->getVehicleType() == AIVehicle)
                     (*i).second->getCarEngine().setEngineRPM(8000.0f);
-                (*i).second->zeroImpulses();
+                (*i).second->holdStill();
             }
         }
 
@@ -366,7 +366,7 @@ void Physics::processCarsCollisions(PhysicsVehicle* vehicle)
                     if(finalImpulse > 100.0f) finalImpulse = 100.0f;
 
                     Ogre::Vector3 impulseLinear = cogDiffAdd * finalImpulse;
-                    vehicle->adjustImpulseInc(cogDiffSub, impulseLinear);
+                    vehicle->hitByCar(cogDiffSub, impulseLinear);
                     vehicle->setCollisionSteeringAdditionalParam(carARotX.dotProduct(impulseLinear) * 0.02f);
                 }
             }

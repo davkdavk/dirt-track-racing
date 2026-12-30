@@ -1,7 +1,7 @@
 # Dirt Track Racing
 
 An open source engine for *Dirt Track Racing*, *Dirt Track Racing 2* and *Leadfoot* by Ratbag, for Wii and Xbox 360, with PC to come.
-In progress: single races, time trials and races over a network work, a career is not there yet.
+The handling and the computer drivers are worked out from each game's own program. In progress: single races, time trials and races over a network work, a career is not there yet.
 
 `server/` has the dedicated server for the races over a network. See its README.txt.
 

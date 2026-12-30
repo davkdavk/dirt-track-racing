@@ -1,4 +1,5 @@
 
+#include "../../wii_stubs/DirtData.h"
 #include "TerrainLoader.h"
 
 #include <sstream>
@@ -17,6 +18,7 @@ void TerrainLoader::load(GameState& gameState)
     WiiTraceLog("[TERR] load start\n");
 #endif
 
+    DirtData::useTrack(gameState.getSTRPowerslide().getBaseDir(gameState.getTrackName()));
     Ogre::DataStreamPtr fileToLoad = gameState.getPFLoaderData().getFile("data/tracks/" + gameState.getSTRPowerslide().getBaseDir(gameState.getTrackName()) + "/graphst", "terrain.txt");
     if(fileToLoad.get() && fileToLoad->isReadable())
     {

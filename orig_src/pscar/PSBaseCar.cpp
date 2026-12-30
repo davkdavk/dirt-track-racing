@@ -2,6 +2,8 @@
 #include "../../wii_stubs/DirtData.h"
 #include "PSBaseCar.h"
 
+#include "../../wii_stubs/WiiFiles.h"
+
 #include "../tools/OgreTools.h"
 #include "../tools/Conversions.h"
 
@@ -229,7 +231,20 @@ void PSBaseCar::initModel(  lua_State * pipeline,
 
     {
         InitialVehicleSetup& v = initialVehicleSetup;
+        v.mGame = WiiFiles::game();
         v.mFinalRatio = getCarParameter("", "final ratio");
+        v.mAirDensityTurn = v.mWeightMore = v.mWingTop = v.mWingTopAngle = v.mWingSide = v.mWingSideAngle = 0.0f;
+        v.mWing = Ogre::Vector3::ZERO;
+        if(v.mGame == 1)
+        {
+            v.mAirDensityTurn = getCarParameter("", "y-axis air density rotation");
+            v.mWeightMore = getCarParameter("", "static weight");
+            v.mWingTop = getCarParameter("", "top wing size");
+            v.mWingTopAngle = getCarParameter("", "top wing angle");
+            v.mWingSide = getCarParameter("", "side wing size");
+            v.mWingSideAngle = getCarParameter("", "side wing angle");
+            v.mWing = getCarArray3Parameter("", "wing pos");
+        }
         v.mEngineInertia = getCarParameter("", "engine inertia");
         const Ogre::Vector2 width = getCarArray2Parameter("", "tyre width");
         const Ogre::Real inertia = getCarParameter("", "wheel inertia");
@@ -240,6 +255,10 @@ void PSBaseCar::initModel(  lua_State * pipeline,
         }
         v.mForwardResist = getCarParameter("", "wheel fwd resist");
         v.mSideResist = getCarParameter("", "wheel side resist");
+        v.mBrakePart[0] = getCarParameter("", "brake back right");
+        v.mBrakePart[1] = getCarParameter("", "brake back left");
+        v.mBrakePart[2] = getCarParameter("", "brake front right");
+        v.mBrakePart[3] = getCarParameter("", "brake front left");
         v.mBrakeStrength = getCarParameter("", "brake strength");
         v.mSteerFar = getCarParameter("", "steeringfarangleradians");
         v.mAlignFront = getCarParameter("", "align power front");

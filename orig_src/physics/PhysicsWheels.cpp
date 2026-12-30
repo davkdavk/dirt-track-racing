@@ -6,6 +6,7 @@
 #include "PhysicsVehicle.h"
 #include "../mesh/StaticMeshProcesser.h"
 #include "../WiiProfile.h"
+#include "../../wii_stubs/DirtData.h"
 
 PhysicsWheels::PhysicsWheels(const InitialVehicleSetup& initialVehicleSetup, 
                         Physics* physics,
@@ -145,6 +146,16 @@ void PhysicsWheels::rerotation()
 
 }
 
+Ogre::Real PhysicsWheels::tyreWidth(size_t wheel) const
+{
+    const InitialVehicleSetup& v = mInitialVehicleSetup;
+    if(mComputer && v.mGame == 1 && wheel < 2)
+        return v.mWheelWidth[wheel] * 1.175f / v.mWheelWidth[0];
+    if(mComputer && v.mGame == 2)
+        return v.mWheelWidth[wheel] * 0.72f / v.mWheelWidth[2];
+    return v.mWheelWidth[wheel];
+}
+
 void PhysicsWheels::blendHandling(Ogre::Real speed)
 {
     //40BAB0
@@ -177,6 +188,7 @@ void PhysicsWheels::calcVelocityMore(Ogre::Real power, int gear, Ogre::Real driv
     //40C400
     const InitialVehicleSetup& v = mInitialVehicleSetup;
     mDriveInertia = driveInertia;
+    mGearNow = gear;
     const Ogre::Real brake = mBrakeNow * v.mBrakeStrength * 0.197f, hand = mHandBrakeNow * 0.394f;
     // The engine itself holds the car back.
     const Ogre::Real idle = mThrottleNow > 0.1f ? 0.0004f : mThrottleNow <= 0.0f ? 0.002f :
@@ -193,9 +205,11 @@ void PhysicsWheels::calcVelocityMore(Ogre::Real power, int gear, Ogre::Real driv
             speed += gear > 0 ? push : -push;
         }
         if(mIsCollided[q])
-            speed -= v.mWheelWidth[q] * 0.000275f;
-        const Ogre::Real hold = front ? brake * v.mFrontBreak * 1.6f + 0.0002f : (brake + hand) * v.mBackBreak + idle;
+            speed -= tyreWidth(q) * 0.000275f;
+        const Ogre::Real hold = front ? brake * v.mBrakePart[q] * 1.6f + 0.0002f : (brake + hand) * v.mBrakePart[q] + idle;
         speed = speed > 0.0f ? std::max(speed - hold, 0.0f) : std::min(speed + hold, 0.0f);
+        if(v.mGame == 1 && !front && speed < 0.0f && gear >= 0)
+            speed = std::max(speed * 0.93f, -80.0f);
     }
 }
 
@@ -372,7 +386,15 @@ void PhysicsWheels::process(PhysicsVehicle& vehicle, bool& processShift)
 
             Ogre::Vector3 impulseInc = averagedNormal * resultedImpulse;
 
-            vehicle.adjustImpulseInc(mWheelsSuspensionRot[q], impulseInc);
+            if(mInitialVehicleSetup.mGame == 1 && averagedNormal.y <= 0.6f && carRotV[1].y > 0.5f)
+            {
+                // Dirt Track Racing 2 does not let a wheel take a wall for the ground, or the car would drive up it. So a wall
+                // pushes it aside, and does not turn it over.
+                impulseInc.y = 0.0f;
+                vehicle.adjustImpulseInc(mWheelsSuspensionRot[q] - carRotV[1] * carRotV[1].dotProduct(mWheelsSuspensionRot[q]), impulseInc);
+            }
+            else
+                vehicle.adjustImpulseInc(mWheelsSuspensionRot[q], impulseInc);
 
             if(q >= 2)//front
             {
@@ -561,18 +583,28 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
     const InitialVehicleSetup& v = mInitialVehicleSetup;
     const Ogre::Vector3 &right = carRotV[0], &up = carRotV[1], &ahead = carRotV[2];
     const Ogre::Real invMass = v.mChassisInvMass, speed = vehicle.mVehicleVelocityMod, hardness = getHardness();
-    const bool computer = tractionScale != 1.0f;
+    const bool computer = mComputer, second = v.mGame == 1, stadium = v.mGame == 2;
     blendHandling(speed);
-    (void)right;
 
     const Ogre::Real steer = mSteering[3] / mSteerRange;
     const Ogre::Real turned = std::min(Ogre::Math::Abs(steer) / v.mTurnFinish, 1.0f);
-    const Ogre::Real shift = (1.0f - v.mOversteer) * v.mLowFrontTraction * -0.11f, pressed = std::max(handBreaks, breaks) * 0.17f;
+    const Ogre::Real shift = (1.0f - v.mOversteer) * v.mLowFrontTraction * -0.11f, pressed = std::max(handBreaks, breaks) * (second ? 0.06f : 0.17f);
     const Ogre::Real rearTraction = v.mLowRearTraction - shift + (v.mHighRearTraction - v.mLowRearTraction) * turned - pressed;
     const Ogre::Real frontTraction = v.mLowFrontTraction + shift + (v.mHighFrontTraction - v.mLowFrontTraction) * turned + pressed;
 
     const Ogre::Real wholeImpulse = vehicle.mImpulseLinear.length();
     const Ogre::Real straight = wholeImpulse > 0.0001f ? ahead.dotProduct(vehicle.mImpulseLinear) / wholeImpulse : 0.0f;
+    // Dirt Track Racing 2: the track is not the same in all of its width, and a car that goes sideways has less grip.
+    Ogre::Real groundFront = 1.0f, groundRear = 1.0f;
+    const Ogre::Real aside = wholeImpulse > 0.0001f ? right.dotProduct(vehicle.mImpulseLinear) / wholeImpulse * std::min(speed, 1.0f) : 0.0f;
+    if(second)
+    {
+        const Ogre::Real part = std::max(Ogre::Math::Abs(straight), 0.55f);
+        const Ogre::Real lost = part < 0.78f && wholeImpulse > 0.0001f ? (0.78f - part) * 0.35f * std::min(speed * 0.25f, 1.0f) : 0.0f;
+        groundFront = groundRear = DirtData::laneGrip(v.mCarGlobalPos.x, -v.mCarGlobalPos.z) * (1.0f - 2.0f * lost);
+        if(groundRear > 1.0f)
+            groundRear = (groundRear + 1.0f) * 0.5f;
+    }
     const Ogre::Real sideways = Ogre::Math::Abs(straight) < 0.75f ? 1.0f - (0.75f - Ogre::Math::Abs(straight)) * hardness * 0.05f : 1.0f;
     const Ogre::Real slower = speed < 1.75f ? 1.1f : speed < 5.0f ? 1.1f - (speed - 1.75f) * 0.08f : 0.84f;
     const Ogre::Real spinning = up.dotProduct(vehicle.mImpulseRot);
@@ -584,7 +616,11 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
     for(int q = InitialVehicleSetup::mWheelsAmount - 1; q >= 0; --q)
     {
         if(!mIsCollided[q])
+        {
+            if(second)
+                mVelocity[q] *= 0.992f;
             continue;
+        }
         ++wheelsOnRoad;
         const bool front = q >= 2;
         const TerrainData& terrain = mMeshProcesser->getTerrainData(mTerrainIndex[q]);
@@ -593,10 +629,27 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
         const Ogre::Vector3& moving = mWheelsImpulseTangent[q];
         if(normal.y > maxWheelNormal.y) maxWheelNormal = normal;
 
-        const Ogre::Real load = v.mSuspensionTraction.getPoint(mWheelsImpulseResulted[q] * 4.0f / (v.mChassisMass * v.mGravityVelocity));
+        const Ogre::Real width = tyreWidth(q);
+        Ogre::Real load = v.mSuspensionTraction.getPoint(mWheelsImpulseResulted[q] * 4.0f / (v.mChassisMass * v.mGravityVelocity) *
+            (stadium ? invMass * 45.0f : 1.0f));
+        if(stadium)
+            load *= v.mChassisMass * 0.0222222f;
         Ogre::Real turning = mVelocity[q], weight = load;
-        const bool wall = up.dotProduct(normal) <= 0.6f && normal.y <= 0.6f;
-        if(wall)
+        const bool wall = (up.dotProduct(normal) <= 0.6f || (second && normal.y <= 0.15f)) && normal.y <= 0.6f;
+        if(wall && second)
+        {
+            if(!computer)
+                turning = 0.0f;
+            if(mOnRoad > 0)
+            {
+                // It slides along and is turned away.
+                weight *= 0.001f;
+                if(!computer)
+                    vehicle.mImpulseLinear *= 0.991f;
+                vehicle.mImpulseRotInc += up * (std::max(16.0f - speed * 16.0f, 4.0f) * (q % 2 == 0 ? 1.0f : -1.0f));
+            }
+        }
+        else if(wall)
         {
             if(!computer)
                 turning *= 0.05f;
@@ -611,17 +664,19 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
         const Ogre::Vector3 sliding = (heading * turning - moving * invMass) * 33.0f;
         const Ogre::Vector3 slidingAcross = sliding - heading * heading.dotProduct(sliding);
         weight *= (front ? frontTraction : rearTraction) * tractionScale;
-        weight *= front ? 1.1f - throttle * 0.08f : 1.05f - throttle * 0.03f;
-        weight *= slower * sideways;
+        if(v.mGame == 0)
+            weight *= (front ? 1.1f - throttle * 0.08f : 1.05f - throttle * 0.03f) * slower * sideways;
+        else
+            weight *= front ? groundFront : groundRear;
 
         const Ogre::Real forward = heading.dotProduct(moving), sign = forward < 0.0f ? -1.0f : 1.0f;
         const Ogre::Real whole = moving.length() + 0.001f, cosine = Ogre::Math::Clamp(forward / whole, -1.0f, 1.0f);
 
         const Ogre::Vector3 rolling = moving * (-invMass * ((1.0f - Ogre::Math::Abs(cosine)) * v.mSideResist +
-            Ogre::Math::Abs(cosine) * v.mForwardResist * v.mWheelWidth[q]) * terrain.mRollResistance * weight / Ogre::Math::Sqrt(whole * invMass));
+            Ogre::Math::Abs(cosine) * v.mForwardResist * width) * terrain.mRollResistance * weight / Ogre::Math::Sqrt(whole * invMass));
 
         // Sideways, by the angle between where the wheel points and where it goes.
-        Ogre::Real angled = acosf(cosine) * across * 1.04f + 0.001f;
+        Ogre::Real angled = acosf(cosine) * across * (second && front ? 1.07f : 1.04f) + 0.001f;
         const Ogre::Real mostAcross = across * 0.85f;
         if(angled < mostAcross)
             angled = powf(angled / mostAcross, 0.85f) * mostAcross;
@@ -630,14 +685,14 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
         const Ogre::Real mostAlong = along * 0.85f;
         const auto turns = [&](Ogre::Real rolls)
         {
-            const Ogre::Real s = (turning / (rolls * invMass + 0.0015f) - 1.0f) * along * v.mWheelWidth[q] * 1.1f;
+            const Ogre::Real s = (turning / (rolls * invMass + 0.0015f) - 1.0f) * along * width * 1.1f;
             Ogre::Real a = Ogre::Math::Abs(s);
             if(a < mostAlong)
                 a = powf(a / mostAlong, 0.8f) * mostAlong;
             return s < 0.0f ? -a : a;
         };
         Ogre::Real driven = turns(forward);
-        const Ogre::Real used = Ogre::Math::Sqrt(driven * driven / (v.mWheelWidth[q] * v.mWheelWidth[q] * 1.21f) + angled * angled / (over * over));
+        const Ogre::Real used = Ogre::Math::Sqrt(driven * driven / (width * width * 1.21f) + angled * angled / (over * over));
 
         const Ogre::Vector3 side = heading.crossProduct(up);
         const bool one = moving.dotProduct(side) > 0.0f;
@@ -648,7 +703,8 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
         Ogre::Real leaning = steer * (one ? 0.6f : -0.6f);
         if(leaning > 1.0f)
             leaning *= 0.5f;
-        Ogre::Vector3 align = up * ((1.0f + leaning) * (front ? v.mAlignFront : v.mAlignRear) * angled * (one ? 1.0f : -1.0f));
+        const Ogre::Real alignRear = v.mAlignRear + (second ? (1.0f - throttle) * 0.6f : 0.0f);
+        Ogre::Vector3 align = up * ((1.0f + leaning) * (front ? v.mAlignFront : alignRear) * angled * (one ? 1.0f : -1.0f));
         if(align.y * vehicle.mImpulseRot.y > 0.0f)
             align /= 1.0f + Ogre::Math::Abs(invMass * vehicle.mImpulseRot.y) * 5.0f;
 
@@ -657,9 +713,9 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
         Ogre::Real loose = 0.0f;
         if(used > along * 0.2f)
         {
-            Ogre::Vector3 slide = sliding * ((1.0f / (sliding.length() + 0.0001f) + mSlideSpeed) * along * mSlide * weight);
+            Ogre::Vector3 slide = sliding * ((1.0f / (sliding.length() + 0.0001f) + mSlideSpeed) * along * mSlide * weight * (second ? front ? 1.09f : 1.03f : 1.0f));
             const Ogre::Vector3 slideAlong = heading * heading.dotProduct(slide);
-            slide = slideAlong * v.mWheelWidth[q] + (slide - slideAlong) * over;
+            slide = slideAlong * width + (slide - slideAlong) * over;
             loose = (used - along * 0.2f) / (along * 0.65f);
             if(used < mostAlong)
             {
@@ -681,6 +737,9 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
             force = (slip + heading * driven) * weight;
         }
 
+        if(second && groundRear > 0.67f)
+            force += heading * (heading.dotProduct(sliding) * weight * 0.0003f * (groundRear - 0.67f) * (1.0f - Ogre::Math::Abs(aside) * 0.5f));
+
         (front ? mFrontSlip : mRearSlip) += loose * 0.5f;
         if(front)
             mFrontGrip += 0.99f * along;
@@ -691,17 +750,38 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
         if(front)
             vehicle.mSteeringAdditionalParam -= up.crossProduct(heading).dotProduct(force) * -0.02f;
 
-        vehicle.adjustImpulseInc(mWheelsSuspensionRot[q], force + rolling);
+        // The later games let tyres that do not slide hold more.
+        const Ogre::Real firmer = second ? 1.4f - 0.4f * mixed : stadium ? 1.2f - 0.2f * mixed : 1.0f;
+        vehicle.adjustImpulseInc(mWheelsSuspensionRot[q], (force + rolling) * firmer);
 
         if(!wall || computer)
         {
-            const Ogre::Real warm = std::min(loose, 1.5f) * v.mWheelWidth[q] * 0.02f, radius = v.mWheelRadius[q];
+            const Ogre::Real warm = std::min(loose, 1.5f) * width * (second ? 0.04f : 0.02f), radius = v.mWheelRadius[q];
             const Ogre::Real inertia = (front ? mFrontDrive : 1.0f - mFrontDrive) * mDriveInertia + v.mWheelInertia[q];
             mVelocity[q] -= back * radius * radius * (back * mVelocity[q] > 0.0f ? 1.0f + warm : 1.0f - warm) / (inertia * 0.484957f);
+            if(second && !front)// a wheel that goes sideways slows down
+                mVelocity[q] *= 0.999f + 0.001f * Ogre::Math::Clamp((Ogre::Math::Abs(cosine) + 0.25f) * 3.0f - 2.0f, 0.0f, 1.0f);
+            // Pulling lifts the nose, braking drops it.
+            if(second)
+                vehicle.mImpulseRotInc += right * (back * 2.22f * (back > 0.0f ? throttle : 1.0f));
+            else if(stadium)
+                vehicle.mImpulseRotInc += right * (back * 1.4f * (back > 0.0f ? throttle : 1.0f));
         }
     }
 
+    mOnRoad = static_cast<int>(wheelsOnRoad);
     // The car as a whole turns as the wheel is turned.
+    if(second)
+    {
+        const Ogre::Real spin = spinning * 0.013f, wants = vehicle.mSteeringOriginal - spin;
+        Ogre::Real turn = wants * v.mWheelAlignSlope + Ogre::Math::Clamp(wants * 50.0f, -1.0f, 1.0f) * v.mWheelAlign * (wants < 0.0f ? DirtData::turnBack() : 1.0f);
+        if(mGearNow < 0)
+            turn *= -1.0f - 2.0f * Ogre::Math::Sqrt(speed);
+        if(right.dotProduct(vehicle.mImpulseLinear) * spin < 0.0f)
+            turn -= spin * 4.0f;
+        vehicle.mImpulseRotInc += up * (held * turn - (aside < 0.0f ? -1.0f : 1.0f) * std::min(aside * aside, 0.25f) * 0.925f);
+    }
+    else
     {
         const Ogre::Real wants = vehicle.mSteeringOriginal - spinning * 0.013f;
         vehicle.mImpulseRotInc += up * (held * (wants * v.mWheelAlignSlope + Ogre::Math::Clamp(wants * 50.0f, -1.0f, 1.0f) * v.mWheelAlign));

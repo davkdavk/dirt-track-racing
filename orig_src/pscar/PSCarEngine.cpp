@@ -49,9 +49,9 @@ void PSCarEngine::initAdvancedAutoGearBox()
     }
 }
 
-void PSCarEngine::process(Ogre::Real wheelsAverageVel, Ogre::Real throttle, bool isNitro)
+void PSCarEngine::process(Ogre::Real wheelsAverageVel, Ogre::Real throttle, bool isNitro, Ogre::Real speed)
 {
-    
+    const Ogre::Real last = mEngineRPM;
     if(mCurrentGear <= 0)
     {
         if(mCurrentGear == 0)//N
@@ -86,6 +86,18 @@ void PSCarEngine::process(Ogre::Real wheelsAverageVel, Ogre::Real throttle, bool
         {
             mEngineRPM = absVel / velocityIdle * (mInitialVehicleSetup.mEngineIdleRevsEnd - mInitialVehicleSetup.mEngineIdleRevsStart) + mInitialVehicleSetup.mEngineIdleRevsStart;
         }
+    }
+
+    if(mInitialVehicleSetup.mGame == 1 && speed < 2.5f)
+    {
+        // The clutch slips.
+        const Ogre::Real part = speed < 1.25f ? speed : (2.5f - speed) * 0.4f;
+        mEngineRPM = std::max(mEngineRPM, (1.0f - part) * mEngineRPM + part * throttle * 8000.0f);
+    }
+    if(mInitialVehicleSetup.mGame == 2 && mCurrentGear > 0 && mInitialVehicleSetup.mGearRatio[0] > 2.0f && mEngineRPM < 4000.0f)
+    {
+        // The trucks have a torque converter.
+        mEngineRPM = std::min(last * 0.95f + (throttle * 11000.0f + mInitialVehicleSetup.mEngineIdleRevsStart) * 0.05f, 4000.0f);
     }
 
     //if(isNitro)
@@ -147,7 +159,11 @@ void PSCarEngine::setTransmissionType(TransmissionType type)
 // How fast the driven wheels go at one turn a minute of the engine.
 Ogre::Real PSCarEngine::speedPerRev(int gear) const
 {
-    return 0.00183719f * mInitialVehicleSetup.mWheelRadius[0] / (mGearRatio[gear] * mInitialVehicleSetup.mFinalRatio);
+    Ogre::Real gearing = 1.0f;
+    // Leadfoot's computer trucks have longer gears.
+    if(mComputer && mInitialVehicleSetup.mGame == 2 && mInitialVehicleSetup.mGearRatio[0] > 2.0f)
+        gearing = 2.5f;
+    return gearing * 0.00183719f * mInitialVehicleSetup.mWheelRadius[0] / (mGearRatio[gear] * mInitialVehicleSetup.mFinalRatio);
 }
 
 Ogre::Real PSCarEngine::getInertia() const

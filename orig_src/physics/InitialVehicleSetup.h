@@ -100,9 +100,14 @@ struct InitialVehicleSetup
 
     // What the car model of Dirt Track Racing has and Powerslide's has not. The gears are as the files have them:
     // turns of the engine for one of the next shaft.
+    int mGame;// 0 is Dirt Track Racing, 1 is Dirt Track Racing 2, 2 is Leadfoot: each has its own changes to the car model.
     Ogre::Real mFinalRatio, mEngineInertia;
+    Ogre::Real mAirDensityTurn, mWeightMore;// Dirt Track Racing 2 only
+    Ogre::Real mWingTop, mWingTopAngle, mWingSide, mWingSideAngle;
+    Ogre::Vector3 mWing;//left hand
     Ogre::Real mWheelWidth[mWheelsAmount], mWheelInertia[mWheelsAmount];//RR, RL, FR, FL
     Ogre::Real mForwardResist, mSideResist;
+    Ogre::Real mBrakePart[mWheelsAmount];//RR, RL, FR, FL
     Ogre::Real mBrakeStrength, mSteerFar;
     Ogre::Real mAlignFront, mAlignRear, mAlignSlope, mWheelAlign, mWheelAlignSlope, mTowardsSense, mTowardsMost;
     // From easy handling to a simulation, and what changes with it.

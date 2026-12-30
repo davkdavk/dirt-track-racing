@@ -57,6 +57,8 @@ public:
     Ogre::Real getFrontGrip() const{return mFrontGrip;}
 
     void setSteerRange(Ogre::Real range){mSteerRange = range;}
+    void setComputer(bool computer){mComputer = computer;}
+    int getOnRoad() const{return mOnRoad;}
     // The part of the engine's power that easy handling leaves.
     Ogre::Real getPowerPart() const{return mPowerPart;}
     // 0 up to the usual handling, 1 for the hardest.
@@ -67,6 +69,11 @@ private:
     Ogre::Real mFrontSlip = 0.0f, mRearSlip = 0.0f, mSlipSide = 1.0f, mFrontGrip = 0.0f;
     Ogre::Real mSteerRange = 0.7f, mPowerPart = 1.0f, mFrontDrive = 0.05f, mAlignConst = 0.15f, mSlide = 0.85f, mSlideSpeed = 0.0f;
     Ogre::Real mThrottleNow = 0.0f, mBrakeNow = 0.0f, mHandBrakeNow = 0.0f, mDriveInertia = 0.0f;
+
+    bool mComputer = false;
+    int mGearNow = 1, mOnRoad = 0;
+    // The later games give their computer's cars all the same tyres.
+    Ogre::Real tyreWidth(size_t wheel) const;
 
     // Easy handling at low speed goes over to the simulation at high speed.
     void blendHandling(Ogre::Real speed);

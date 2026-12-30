@@ -172,6 +172,14 @@ void PhysicsVehicle::timeStep(const GameState& gameState)
         mVehicleSetup.mCarRot.FromRotationMatrix(carRot);
 
         mImpulseRot *= mVehicleSetup.mAirDensityRot;
+        if(mVehicleSetup.mGame == 1 && mPhysicsWheels.getOnRoad() >= 2)
+        {
+            Ogre::Matrix3 rot;
+            mVehicleSetup.mCarRot.ToRotationMatrix(rot);
+            const Ogre::Vector3 up(rot[0][1], rot[1][1], -rot[2][1]);
+            const Ogre::Real spin = up.dotProduct(mImpulseRot);
+            mImpulseRot -= up * (spin * Ogre::Math::Abs(spin) * mVehicleSetup.mAirDensityTurn);
+        }
     }
 
     
@@ -234,6 +242,9 @@ void PhysicsVehicle::timeStep(const GameState& gameState)
     calcTransmission();
     mPhysicsWheels.calcPhysics(*this, mThrottle, mBreaks, mHandBreaks, doGetTractionScale(), mThrottleAdjusterCounter, mThrottleAdjuster, gravityVelocity);
 
+    if(mVehicleSetup.mGame == 1)
+        pressOfAir();
+
     mImpulseLinearInc.y -= mVehicleSetup.mChassisMass * (-mVehicleSetup.mGravityVelocity);
     mImpulseLinearInc += mVehicleSetup.mChassisMass * gravityVelocity;
 
@@ -241,6 +252,37 @@ void PhysicsVehicle::timeStep(const GameState& gameState)
 
     reposition();
     rerotation();
+}
+
+// The wings of Dirt Track Racing 2 (40A270), and the weight that it adds to a car that is not on its roof or side.
+void PhysicsVehicle::pressOfAir()
+{
+    Ogre::Matrix3 rot;
+    const InitialVehicleSetup& v = mVehicleSetup;
+    v.mCarRot.ToRotationMatrix(rot);
+    const Ogre::Vector3 right(rot[0][0], rot[1][0], -rot[2][0]), up(rot[0][1], rot[1][1], -rot[2][1]), ahead(-rot[0][2], -rot[1][2], rot[2][2]);
+    const Ogre::Real whole = mImpulseLinear.length(), speed = whole * v.mChassisInvMass;
+    mImpulseLinearInc.y -= v.mWeightMore * Ogre::Math::Clamp((Ogre::Math::Abs(up.y) - 0.6f) * 2.5f, 0.0f, 1.0f);
+    if(speed < 0.01f)
+        return;
+    const Ogre::Vector3 going = mImpulseLinear / whole;
+    const Ogre::Vector3 front = right * v.mWing.x + up * v.mWing.y + ahead * v.mWing.z, back = front - ahead * 2.0f;
+    {
+        const Ogre::Real push = v.mWingSide * speed * speed;
+        const Ogre::Real into = (right * Ogre::Math::Cos(v.mWingSideAngle) + ahead * Ogre::Math::Sin(v.mWingSideAngle)).dotProduct(going);
+        const Ogre::Real lift = into > 0.5f ? 1.0f - into : into < -0.5f ? -1.0f - into : into;
+        adjustImpulseInc(front, right * (-lift * push) - going * (powf(Ogre::Math::Abs(into), 1.5f) * push * 0.5f));
+    }
+    {
+        const Ogre::Real push = v.mWingTop * speed * speed, along = Ogre::Math::Abs(ahead.dotProduct(going));
+        const Ogre::Vector3 flow = ahead * (1.0f - along) + going * along;
+        const Ogre::Real into = (up * Ogre::Math::Cos(v.mWingTopAngle) + flow * Ogre::Math::Sin(v.mWingTopAngle)).dotProduct(going);
+        const Ogre::Real size = Ogre::Math::Abs(into);
+        Ogre::Real lift = size > 0.5f ? 0.779f - size * 0.779f : Ogre::Math::Sqrt(size) * 0.268f + size * 0.4f;
+        if(into < 0.0f)
+            lift = -lift;
+        adjustImpulseInc(back, up * (-lift * push) - going * (powf(size, 1.5f) * push * 0.3f));
+    }
 }
 
 Ogre::Real PhysicsVehicle::adjustSteering()
@@ -298,6 +340,8 @@ Ogre::Real PhysicsVehicle::adjustSteering()
 
     const Ogre::Real far = mVehicleType == HumanVehicle ? mVehicleSetup.mSteerFar : 0.9f;
     mPhysicsWheels.setSteerRange(far);
+    mPhysicsWheels.setComputer(mVehicleType == AIVehicle);
+    mCarEngine.setComputer(mVehicleType == AIVehicle);
     steeringSpline *= sign * (mVehicleType == HumanVehicle ? far : 0.95f);
 
     steeringSpline -= mSteeringAdditionalParam;
@@ -326,12 +370,22 @@ void PhysicsVehicle::calcTransmission()
     }
 
     Ogre::Real wheelsAverageVel = mPhysicsWheels.calcVelocity(mVehicleVelocityMod, mThrottle, mBreaks, mHandBreaks);
-    mCarEngine.process(wheelsAverageVel, mThrottle, mIsNitro);
+    mCarEngine.process(wheelsAverageVel, mThrottle, mIsNitro, mVehicleVelocityMod);
     Ogre::Real power = mCarEngine.getPower(mThrottle * doGetThrottleScale(), mImpulseLinear.length());
     power *= nitroMultiplier * mPhysicsWheels.getPowerPart();
-    if(mVehicleType == HumanVehicle)
+    if(mVehicleType == HumanVehicle && mVehicleSetup.mGame == 0)
         power *= 1.0f + 0.3f * mPhysicsWheels.getHardness();
     mPhysicsWheels.calcVelocityMore(power, mCarEngine.getCurrentGear(), mCarEngine.getInertia());
+}
+
+void PhysicsVehicle::holdStill()
+{
+    Ogre::Matrix3 rot;
+    mVehicleSetup.mCarRot.ToRotationMatrix(rot);
+    const Ogre::Vector3 up(rot[0][1], rot[1][1], -rot[2][1]);
+    integrate();
+    mImpulseLinear = Ogre::Vector3(0.0f, mImpulseLinear.y * 0.98f, 0.0f);
+    mImpulseRot = (mImpulseRot - up * up.dotProduct(mImpulseRot)) * 0.95f;
 }
 
 void PhysicsVehicle::reposition()
@@ -518,6 +572,15 @@ void PhysicsVehicle::calcWheelRoofImpulses()
 void PhysicsVehicle::adjustImpulseInc(const Ogre::Vector3& rotAxis, const Ogre::Vector3& impulse)
 {
     mImpulseRotInc += impulse.crossProduct(rotAxis);
+    mImpulseLinearInc += impulse;
+}
+
+// One car hits another. The later games turn them round less.
+void PhysicsVehicle::hitByCar(const Ogre::Vector3& rotAxis, const Ogre::Vector3& impulse)
+{
+    Ogre::Vector3 turn = impulse.crossProduct(rotAxis);
+    turn.y *= mVehicleSetup.mGame == 1 ? 0.6f : mVehicleSetup.mGame == 2 ? 0.4f : 1.0f;
+    mImpulseRotInc += turn;
     mImpulseLinearInc += impulse;
 }
 

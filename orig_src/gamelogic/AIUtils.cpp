@@ -258,6 +258,7 @@ void AIUtils::useBrain(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const Gam
     s.rearSlip = wheels.getRearSlip();
     s.slipSide = wheels.getSlipSide();
     s.grip = wheels.getFrontGrip();
+    s.onRoad = wheels.getOnRoad();
     s.power = initialVehicleSetup.mAccelerationFactor;
     s.wallDepth = 0.0f;
     if(mBrain.wantsFeeler())
@@ -286,6 +287,7 @@ void AIUtils::useBrain(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const Gam
         c.throttle = fabsf(angle) < 0.7f ? 1.0f : 0.7f;
         c.brake = 0.0f;
     }
+    physicsAICar->pushAside(c.push);
     physicsAICar->setSteering(c.steering);
     physicsAICar->setAcceleration(c.throttle);
     physicsAICar->setBreaks(c.brake);

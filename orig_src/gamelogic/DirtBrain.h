@@ -29,10 +29,11 @@ public:
         float frontSlip, rearSlip;  // 1 when the tyres are at their limit
         float slipSide;             // 1 or -1
         float grip;                 // of the ground under the front wheels
+        int onRoad;                 // wheels that touch the ground
         float power;                // the car's "acceleration factor"
         float wallDepth;            // how far a feeler to the front right is in the wall; used every eighth step
     };
-    struct Controls { float throttle, brake, steering; };// steering: 1 is left
+    struct Controls { float throttle, brake, steering; Ogre::Vector3 push; };// steering: 1 is left
 
     // Data of a track. Empty if this game's drivers are of another kind.
     struct Track;
@@ -61,9 +62,10 @@ private:
     void findPlaces(const Ogre::Vector3& position);
     void followPlaces(const Ogre::Vector3& position);
     static void between(const DirtBrainLine& line, size_t place, const Ogre::Vector3& position, size_t& from, float& part);
-    static Ahead at(const DirtBrainLine& line, size_t from, float part, float& bend);
+    static Ahead at(const DirtBrainLine& line, size_t from, float part, float& bend, float& pace);
     static void walk(const DirtBrainLine& line, size_t& from, float& part, float distance);
     void think(size_t first, size_t last);
+    void changeLine();
     float random(float low, float high);
 
     static const int kLines = 4;
@@ -75,6 +77,8 @@ private:
     int mLine, mNextLine;
     float mBlend;
     float mMostThrottle, mReach, mPower;
+    float mLevel, mSense, mSteer;
+    int mLineTime, mInAir;
     float mSpeed, mPowerSense;
     float mWall, mWallSteer;
     float mHoldBack, mAside;
