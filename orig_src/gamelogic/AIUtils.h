@@ -48,7 +48,8 @@ private:
     DirtBrain mBrain;
     void useBrain(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup);
     // Puts a car that has got nowhere for some time back on the line. True if it did.
-    bool rescue(PhysicsVehicleAI* physicsAICar, const GameState& gameState, const Ogre::Vector3& at, const Ogre::Vector3& place, const Ogre::Vector3& way);
+    void along(float distance, Ogre::Vector3& place, Ogre::Vector3& way) const;
+    bool rescue(PhysicsVehicleAI* physicsAICar, const GameState& gameState, const Ogre::Vector3& at, Ogre::Vector3 place, Ogre::Vector3 way);
     float mLane;
     unsigned int mStill;// for how many steps it has not got anywhere
 

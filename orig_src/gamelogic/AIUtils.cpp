@@ -148,7 +148,39 @@ void AIUtils::performAICorrection(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar
     }
 }
 
-bool AIUtils::rescue(PhysicsVehicleAI* physicsAICar, const GameState& gameState, const Ogre::Vector3& at, const Ogre::Vector3& place, const Ogre::Vector3& way)
+// So far on along the line from a place on it.
+void AIUtils::along(float distance, Ogre::Vector3& place, Ogre::Vector3& way) const
+{
+    const std::vector<AIData>& line = mAIWhole.aiData;
+    if(line.size() < 3)
+        return;
+    size_t segment = 0;
+    float best = std::numeric_limits<float>::max(), part = 0.0f;
+    for(size_t q = 0; q < line.size(); ++q)
+    {
+        const Ogre::Vector3 d = line[(q + 1) % line.size()].pos - line[q].pos;
+        const float there = Ogre::Math::Clamp((place - line[q].pos).dotProduct(d) / std::max(d.squaredLength(), 0.001f), 0.0f, 1.0f);
+        const float away = (line[q].pos + d * there).squaredDistance(place);
+        if(away < best)
+            best = away, part = there, segment = q;
+    }
+    for(size_t guard = 0; guard < line.size() * 2; ++guard)
+    {
+        const Ogre::Vector3 d = line[(segment + 1) % line.size()].pos - line[segment].pos;
+        const float length = std::max(d.length(), 0.001f);
+        if(length * (1.0f - part) >= distance)
+        {
+            place = line[segment].pos + d * (part + distance / length);
+            way = d;
+            return;
+        }
+        distance -= length * (1.0f - part);
+        part = 0.0f;
+        segment = (segment + 1) % line.size();
+    }
+}
+
+bool AIUtils::rescue(PhysicsVehicleAI* physicsAICar, const GameState& gameState, const Ogre::Vector3& at, Ogre::Vector3 place, Ogre::Vector3 way)
 {
     if(!gameState.getRaceStarted() || at.squaredDistance(mPrevPos) > 15.0f * 15.0f)
     {
@@ -158,17 +190,27 @@ bool AIUtils::rescue(PhysicsVehicleAI* physicsAICar, const GameState& gameState,
     }
     if(++mStill <= 170 || way.squaredLength() < 0.001f)
         return false;
-    // Not on top of anybody.
-    for(size_t q = 0; q <= gameState.getAICountInRace(); ++q)
+    // Not on top of anybody: in a jam, some way further on.
+    bool room = false;
+    for(int go = 0; go < 6 && !room; ++go)
     {
-        const PhysicsVehicle* const other = q == 0 ? gameState.getPlayerCar().getPhysicsVehicle() : gameState.getAICar(q - 1).getPhysicsVehicle();
-        if(!other || other == physicsAICar)
-            continue;
-        Ogre::Vector3 there = other->getVehicleSetup().mCarGlobalPos;
-        there.z = -there.z;
-        if(there.squaredDistance(place) < 35.0f * 35.0f)
+        if(go)
+            along(40.0f, place, way);
+        if(way.squaredLength() < 0.001f)
             return false;
+        room = true;
+        for(size_t q = 0; q <= gameState.getAICountInRace() && room; ++q)
+        {
+            const PhysicsVehicle* const other = q == 0 ? gameState.getPlayerCar().getPhysicsVehicle() : gameState.getAICar(q - 1).getPhysicsVehicle();
+            if(!other || other == physicsAICar)
+                continue;
+            Ogre::Vector3 there = other->getVehicleSetup().mCarGlobalPos;
+            there.z = -there.z;
+            room = there.squaredDistance(place) >= 28.0f * 28.0f;
+        }
     }
+    if(!room)
+        return false;
     Ogre::Quaternion spin;
     spin.FromAngleAxis(Ogre::Radian(atan2(-way.x, way.z)), Ogre::Vector3::UNIT_Y);
     physicsAICar->repositionTo(Ogre::Vector3(place.x, place.y + 3.0f, -place.z), spin);
