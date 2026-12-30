@@ -9,6 +9,10 @@ namespace
 #else
     const char* const kConsole = "WII";
 #endif
+    const int kGrid = static_cast<int>(GameState::mRaceGridCarsMax);
+    const int kPort = 8810;
+    // What a room's description ends with. Only the rooms of the game that is open are shown.
+    const char* const kTags[WiiFiles::kGames] = {"#dtr1", "#dtr2", "#leadfoot"};
     const size_t kBroadcast = 50;// ms between two reports of where this car is
 
     struct Server { std::string name, address; };// no address: look for one at home
@@ -82,7 +86,7 @@ namespace
             {
                 track = trackIndex(data.mTrackName);
                 laps = std::min(std::max(static_cast<int>(data.mLapsCount), 1), 10);
-                computers = std::min(static_cast<int>(data.mAICount), 11);
+                computers = std::min(static_cast<int>(data.mAICount), kGrid - 1);
                 level = std::min(static_cast<int>(data.mAIStrength), 3);
             }
         }
@@ -228,15 +232,15 @@ namespace
         endScreen();
     }
 
-    // "somewhere.net:8800"; the port may be left out.
+    // "somewhere.net:8810"; the port may be left out.
     uint16_t portOf(std::string& address)
     {
         const size_t colon = address.find(':');
         if(colon == std::string::npos)
-            return 8800;
+            return kPort;
         const int port = atoi(address.c_str() + colon + 1);
         address.resize(colon);
-        return static_cast<uint16_t>(port > 0 && port < 65536 ? port : 8800);
+        return static_cast<uint16_t>(port > 0 && port < 65536 ? port : kPort);
     }
 
     void leaveRoom(const std::string& why)
@@ -266,12 +270,10 @@ namespace
         }
         else
         {
-            if(false)
-                sRoom.track = 0;
             sRoom.name = sServer.name + "'S ROOM";
             sRoom.leader = sServer.name;
             sRoom.controller = std::make_shared<MultiplayerControllerMaster>(&sRoom, kBroadcast);
-            in = sRoom.controller->startLobbyMaster(ip, port, sServer.name, sRoom.name, GameState::mRaceGridCarsMax, 0, kConsole);
+            in = sRoom.controller->startLobbyMaster(ip, port, sServer.name, sRoom.name, GameState::mRaceGridCarsMax, 0, std::string(kConsole) + " " + kTags[WiiFiles::game()]);
         }
         WiiDebugLog("[NET] %s \"%s\" as %s: %s\n", info ? "joining" : "opening", sRoom.name.c_str(), sServer.name.c_str(), in ? "in" : "refused");
         if(!in)
@@ -368,7 +370,8 @@ namespace
 
     void drawOnlineResults(const GameState& gs, const std::vector<OnlineResult>& board)
     {
-        rect(kLeft - 6, 60, kRight - kLeft + 12, 32.0f + board.size() * 26.0f, kDark);
+        const float step = board.size() > 11 ? 18.4f : 26.0f, size = board.size() > 11 ? 13.0f : 16.0f;
+        rect(kLeft - 6, 60, kRight - kLeft + 12, 32.0f + board.size() * step, kDark);
         text(Small, 76, 66, 14, "PLAYER", kDim);
         text(Small, 290, 66, 14, "CAR", kDim);
         text(Small, 494, 66, 14, "TIME", kDim, Right);
@@ -376,15 +379,16 @@ namespace
         for(size_t i = 0; i < board.size(); ++i)
         {
             const OnlineResult& r = board[i];
-            const float y = 91 + i * 26.0f;
+            const float y = 91 + i * step;
             const u32 colour = r.me ? kOrange : r.name.empty() ? kDim : kWhite;
             const std::string driver = knownDriver(r.driver);
-            tableRow(y, r.me);
-            text(Small, 62, y, 16, number(i + 1), colour, Right);
-            fitText(Small, 76, y, 16, 206, r.name.empty() ? driverTitle(driver) : plain(r.name), colour);
-            fitText(Small, 290, y, 16, 118, carTitle(gs, driver), colour);
-            text(Small, 494, y, 16, r.total > 0.0f ? clock(r.total) : "DNF", colour, Right);
-            text(Small, kRight - 4, y, 16, clock(r.best), colour, Right);
+            if(board.size() <= 11)
+                tableRow(y, r.me);
+            text(Small, 62, y, size, number(i + 1), colour, Right);
+            fitText(Small, 76, y, size, 206, r.name.empty() ? driverTitle(driver) : plain(r.name), colour);
+            fitText(Small, 290, y, size, 118, carTitle(gs, driver), colour);
+            text(Small, 494, y, size, r.total > 0.0f ? clock(r.total) : "DNF", colour, Right);
+            text(Small, kRight - 4, y, size, clock(r.best), colour, Right);
         }
     }
 
@@ -410,7 +414,7 @@ namespace
         }
         rows.push_back(RoomSay);
         rows.push_back(RoomLeave);
-        const char* const labels[] = {"", "DRIVER", "TRACK", "LAPS", "COMPUTER CARS", "THEIR LEVEL", "", ""};
+        const char* const labels[] = {"", "CAR", "TRACK", "LAPS", "COMPUTER CARS", "THEIR LEVEL", "", ""};
         std::stable_sort(results.begin(), results.end(), finishedFirst);
         size_t row = 0;
         int seen = 0;// pictures looked at, dropped now and then to bound memory
@@ -481,7 +485,7 @@ namespace
                     case RoomLaps: sRoom.laps = cycle(sRoom.laps, by, 1, 10); break;
                     case RoomLevel: sRoom.level = cycle(sRoom.level, by, 0, 3); break;
                     case RoomComputers:
-                        sRoom.computers = cycle(sRoom.computers, by, 0, 12 - std::max(players, 2));
+                        sRoom.computers = cycle(sRoom.computers, by, 0, kGrid - std::max(players, 2));
                         static_cast<MultiplayerControllerMaster*>(sRoom.controller.get())->reconfigureSession(sRoom.computers);
                         break;
                     default: break;
@@ -528,8 +532,8 @@ namespace
             {
                 // The names come from the server; the rest is what they have said.
                 const std::vector<std::string>& names = sRoom.controller->getRoomInfo().getPlayers();
-                const float step = names.size() > 9 ? 19.0f : 25.0f, size = names.size() > 9 ? 13.0f : 15.0f;
-                for(size_t i = 0; i < names.size() && i < 12; ++i)
+                const float step = names.size() > 12 ? 14.4f : names.size() > 9 ? 19.0f : 25.0f, size = names.size() > 12 ? 11.0f : names.size() > 9 ? 13.0f : 15.0f;
+                for(size_t i = 0; i < names.size() && i < static_cast<size_t>(kGrid); ++i)
                 {
                     const bool me = names[i] == sRoom.me;
                     const std::map<std::string, Mate>::const_iterator mate = sRoom.mates.find(names[i]);
@@ -548,14 +552,18 @@ namespace
             rect(350, 62, 262, 122, kDark);
             if(at == RoomDriver)
             {
-                Image* const picture = driverPicture(gs, (*sDrivers)[sChoice.driver]);
-                const float w = height(picture) ? 118.0f * width(picture) / height(picture) : 0.0f, fit = w > 258.0f ? 258.0f / w : 1.0f;
-                image(picture, 481 - w * fit / 2, 64 + (118 - 118 * fit) / 2, w * fit, 118 * fit);
+                drawMenuCar(gs, (*sDrivers)[sChoice.driver], driverPicture(gs, (*sDrivers)[sChoice.driver]), 352, 64, 258, 118);
             }
             else
             {
-                image(load("tracks/" + trackName(sRoom.track) + "/preview/previewa_m_2.tex"), 398, 64, 166, 118);
-                // Two lines beside the picture would not fit.
+                const std::string at = "tracks/" + trackName(sRoom.track) + "/preview/preview";
+                if(WiiFiles::game() == 2)
+                    image(load(at + "a_m_1.tex"), 398, 64, 166, 118);
+                else
+                {
+                    image(load(at + "a_m_2.tex"), 398, 64, 83, 118);
+                    image(load(at + "b_m_2.tex"), 481, 64, 83, 118);
+                }
             }
             text(Small, 481, 189, 13, number(sRoom.laps) + (sRoom.laps == 1 ? " LAP" : " LAPS") +
                 (sRoom.computers ? "    " + number(sRoom.computers) + " COMPUTER CARS, " + kLevels[sRoom.level] : ""), kDim, Center);
@@ -613,7 +621,7 @@ namespace
         loadServer();
         multislider::Finder finder;
         std::string typed;
-        uint16_t port = 8800;
+        uint16_t port = kPort;
         bool network = true, look = true;
         int row = 0, waited = 0;
         for(;;)
@@ -634,7 +642,14 @@ namespace
             if(!network && typed.empty() && waited % 120 == 0)
                 network = finder.start(typed, port);// a cable just put in
             const bool found = finder.answered();
-            const std::vector<multislider::RoomInfo>& rooms = finder.rooms();
+            std::vector<multislider::RoomInfo> rooms;
+            for(size_t i = 0; i < finder.rooms().size(); ++i)
+            {
+                const std::string& about = finder.rooms()[i].getDescription();
+                const size_t tag = about.rfind('#');
+                if(tag != std::string::npos && about.substr(tag) == kTags[WiiFiles::game()])
+                    rooms.push_back(finder.rooms()[i]);
+            }
             const int shown = found ? std::min<int>(static_cast<int>(rooms.size()), 6) : 0;
             enum { NewRoom, Name, Address, Back, Options };
             row = std::min(row, shown + Options - 1);

@@ -1026,9 +1026,8 @@ namespace WiiFrontEnd
 
         enum MainRow
         {
-            MainSingle, MainTrial, MainRecords, MainQuit, MainCount,
-            // Not on the menu until they are this game's own: a career, and a server of its own.
-            MainChampionship, MainOnline
+            MainSingle, MainOnline, MainTrial, MainRecords, MainQuit, MainCount,
+            MainChampionship// not on the menu until there is a career
         };
 
         // The original's icons in the black squares, at its positions. Each picture holds four 83 line
@@ -1064,8 +1063,8 @@ namespace WiiFrontEnd
         MainRow mainScreen(GameState& gs, bool& changed)
         {
             static int row = 0;
-            const char* const names[MainCount] = {"SINGLE RACE", "TIME TRIAL", "BEST LAPS", "QUIT"};
-            const char* const symbols[MainCount] = {"single", "time", "single", "single"};
+            const char* const names[MainCount] = {"SINGLE RACE", "MULTIPLAYER", "TIME TRIAL", "BEST LAPS", "QUIT"};
+            const char* const symbols[MainCount] = {"single", "single", "time", "single", "single"};
             const float step = std::min(250.0f / MainCount, 52.0f);
             int games = 0;
             for(int i = 0; i < WiiFiles::kGames; ++i)
