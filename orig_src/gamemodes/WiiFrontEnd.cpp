@@ -30,11 +30,11 @@
 #endif
 // Shown under the title, so that there is no doubt which one is running. Goes up with every one handed out.
 #if defined(PC)
-#define VERSION "PC TEST 2"
+#define VERSION "PC TEST 3"
 #elif defined(X360)
-#define VERSION "TEST 6"
+#define VERSION "TEST 7"
 #else
-#define VERSION "BUILD 5"
+#define VERSION "BUILD 6"
 #endif
 #if defined(X360)
 #include "../../x360/xenos_video.h"

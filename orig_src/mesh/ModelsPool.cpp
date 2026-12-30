@@ -128,6 +128,13 @@ void ModelsPool::loadVehicle(const PFLoader& pfloader, vehicleModel& vehicle, co
             // follows the wheels, then the engine and the driver, then the body.
             if(vehicleParts.size() > 5)
             {
+                // The Firebird has a scrap of its body before the wheels, which are the four that are alike.
+                if(vehicleParts[0].triCount != vehicleParts[1].triCount && vehicleParts[1].triCount == vehicleParts[2].triCount &&
+                   vehicleParts[2].triCount == vehicleParts[3].triCount && vehicleParts[3].triCount == vehicleParts[4].triCount)
+                {
+                    vehicleParts.back().join(vehicleParts[0]);
+                    vehicleParts.erase(vehicleParts.begin());
+                }
                 for(size_t q = 5; q + 1 < vehicleParts.size(); ++q)
                     vehicleParts.back().join(vehicleParts[q]);
                 vehicleParts[4] = vehicleParts.back();

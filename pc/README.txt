@@ -1,4 +1,4 @@
-DIRT TRACK RACING for Windows and Linux (test 2)
+DIRT TRACK RACING for Windows and Linux (test 3)
 Dirt Track Racing, Dirt Track Racing 2 and Leadfoot in one program.
 
 1. Unzip it to a folder of its own, not into the game's.
