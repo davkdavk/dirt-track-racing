@@ -15,7 +15,7 @@ namespace
 
     void writeToCard(const char* text, size_t size)
     {
-        std::FILE* logFile = std::fopen("sd:/powerslide/debug.log", "a");
+        std::FILE* logFile = std::fopen("sd:/dirttrack/debug.log", "a");
         if(!logFile)
             logFile = std::fopen("sd:/debug.log", "a");
         if(!logFile)

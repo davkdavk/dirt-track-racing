@@ -1,4 +1,5 @@
 
+#include "../../wii_stubs/DirtData.h"
 #include "MultiPlayerMode.h"
 
 #include "../InputHandler.h"
@@ -623,7 +624,7 @@ void MultiPlayerMode::prepareDataForSession(const MultiplayerSessionStartInfo& s
         {
             if(q != sessionStartInfo.mPlayerIndex && !mGone.count(sessionStartInfo.mPlayers[q]))// minus self
             {
-                std::string humanCharacter = "frantic";
+                std::string humanCharacter = DirtData::anySkin();
                 std::map<std::string, std::string>::const_iterator foundPlayerSkin = sessionStartInfo.mPlayersSkins.find(sessionStartInfo.mPlayers[q]);
                 if(foundPlayerSkin != sessionStartInfo.mPlayersSkins.end())
                 {
@@ -667,7 +668,7 @@ void MultiPlayerMode::prepareDataForSession(const MultiplayerSessionStartInfo& s
         {
             if(q != sessionStartInfo.mPlayerIndex && !mGone.count(sessionStartInfo.mPlayers[q]))// minus self
             {
-                std::string humanCharacter = "frantic";
+                std::string humanCharacter = DirtData::anySkin();
                 std::map<std::string, std::string>::const_iterator foundPlayerSkin = sessionStartInfo.mPlayersSkins.find(sessionStartInfo.mPlayers[q]);
                 if(foundPlayerSkin != sessionStartInfo.mPlayersSkins.end())
                 {
@@ -699,7 +700,7 @@ void MultiPlayerMode::prepareDataForSession(const MultiplayerSessionStartInfo& s
 
         for(size_t q = 0; q < aiCars; ++q)
         {
-            std::string aiCharacter = "frantic";
+            std::string aiCharacter = DirtData::anySkin();
             if(sessionStartInfo.mAISkins.size() > q)
             {
                 aiCharacter = sessionStartInfo.mAISkins[q];
@@ -1009,7 +1010,7 @@ std::vector<WiiFrontEnd::OnlineResult> MultiPlayerMode::getResults()const
         {
             const std::map<std::string, std::string>::const_iterator skin = mSessionStartInfo.mPlayersSkins.find(r.name);
             const std::map<std::string, Ogre::Real>::const_iterator time = mRaceTimeByHuman.find(r.name), best = mBestLapByHuman.find(r.name);
-            r.driver = skin != mSessionStartInfo.mPlayersSkins.end() ? skin->second : "frantic";
+            r.driver = skin != mSessionStartInfo.mPlayersSkins.end() ? skin->second : DirtData::anySkin();
             r.total = time != mRaceTimeByHuman.end() ? time->second : 0.0f;
             r.best = best != mBestLapByHuman.end() ? best->second : 0.0f;
         }

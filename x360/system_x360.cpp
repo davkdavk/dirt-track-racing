@@ -17,7 +17,7 @@
 // without a drive start from. The link sends every one of these calls here first (--wrap in the Makefile).
 static const char* here(const char* path)
 {
-    if(path && !strncasecmp(path, "sd:/powerslide/", 15))
+    if(path && !strncasecmp(path, "sd:/dirttrack/", 14))
         return path + 15;
     return path && !strncasecmp(path, "sd:/", 4) ? path + 4 : path;
 }

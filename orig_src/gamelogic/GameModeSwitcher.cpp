@@ -1,4 +1,5 @@
 
+#include "../../wii_stubs/DirtData.h"
 #include "GameModeSwitcher.h"
 
 #include <cassert>
@@ -642,7 +643,7 @@ void GameModeSwitcher::frameEnded()
 
             //mContext.mTrayMgr->hideCursor();
 
-            mContext.getGameState().setRaceParameters("desert track", mContext.getGameState().getAIStrength());
+            mContext.getGameState().setRaceParameters(DirtData::anyTrack(), mContext.getGameState().getAIStrength());
             mContext.getGameState().setAICountInRace(mContext.getGameState().getAICount());
 
             mIsInitialLoadPassed = false;//to disable unloader progress

@@ -23,7 +23,7 @@ The program is `x360_build/default.xex`. It draws 1280x720. The same file under 
 - `gx_xenos.cpp`: the part of the Wii's GX that the game uses, drawn by the Xbox 360's GPU. `include/gccore.h` declares it.
 - `sound_x360.cpp`: the part of libasnd that the game uses, mixed on a core of its own.
 - `pad_x360.cpp`: the controls.
-- `system_x360.cpp`: start up, log and messages. Files named `sd:/powerslide/...` are looked for beside the program.
+- `system_x360.cpp`: start up, log and messages. Files named `sd:/dirttrack/...` are looked for beside the program.
 
 ## Controls
 

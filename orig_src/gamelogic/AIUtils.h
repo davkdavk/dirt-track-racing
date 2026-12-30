@@ -43,6 +43,10 @@ private:
     Ogre::Vector3 mPrevPos;
     bool mIsReverseEnabled;
 
+    // For cars without a brain: round the track along the recorded line.
+    void followLine(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup);
+    float mLane;
+
     //NN based functions
     void calcFeatures(PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup);
     void inference(float& steering, float& acceleration);//return steering (-1.0 right, 1.0 left)

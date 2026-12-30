@@ -2,6 +2,11 @@
 #include "RacingGridGeneration.h"
 
 #include "../GameState.h"
+#include "../tools/Randomizer.h"
+#include "../../wii_stubs/DirtData.h"
+
+#include <algorithm>
+#include <map>
 
 namespace{
     //dword_4C3970
@@ -9,131 +14,41 @@ namespace{
 }
 
 
+// Cars of the player's own class, as in the original, each with a paint job of its own.
 std::vector<std::string> RacingGridGeneration::generate(GameState& gameState, const std::vector<std::string>& playersCharacters, std::vector<size_t>& resAISlot) const
 {
-    std::vector<std::string> res;
+    const std::vector<DirtData::Skin>& skins = DirtData::skins();
+    std::map<std::string, std::string> kinds;
+    for(size_t q = 0; q < DirtData::cars().size(); ++q)
+        kinds[DirtData::cars()[q].folder] = DirtData::cars()[q].kind;
+
+    std::string kind;
+    std::vector<std::string> own, others;
+    for(size_t q = 0; q < skins.size(); ++q)
+        if(!playersCharacters.empty() && skins[q].folder == playersCharacters[0])
+            kind = kinds[skins[q].car];
+    for(size_t q = 0; q < skins.size(); ++q)
+        if(std::find(playersCharacters.begin(), playersCharacters.end(), skins[q].folder) == playersCharacters.end())
+            (kinds[skins[q].car] == kind ? own : others).push_back(skins[q].folder);
+
+    for(int pass = 0; pass < 2; ++pass)
+    {
+        std::vector<std::string>& names = pass ? others : own;
+        for(size_t q = names.size(); q > 1; --q)
+        {
+            const size_t other = std::min(static_cast<size_t>(Randomizer::GetInstance().GetRandomFloat(0.0f, static_cast<float>(q))), q - 1);
+            std::swap(names[q - 1], names[other]);
+        }
+    }
+    own.insert(own.end(), others.begin(), others.end());
+
     resAISlot.clear();
-
-    std::vector<size_t> aiLinearIndexes;
-    std::vector<size_t> aiIndexes;
-
-    switch(gameState.getAIStrength())
-    {
-    case Medium :
-        aiLinearIndexes = getLinearIndexes(gameState.getAICountInRace());
-        aiIndexes = getMediumIndexes();
-        break;
-    case Hard :
-        aiLinearIndexes = getLinearIndexes(gameState.getAICountInRace());
-        aiIndexes = getHardIndexes();
-        break;
-    case Insane : case UltraInsane:
-        aiLinearIndexes = getLinearInsaneIndexes(gameState.getAICountInRace());
-        aiIndexes = getHardIndexes();
-        break;
-    default:
-        aiLinearIndexes = getLinearIndexes(gameState.getAICountInRace());
-        aiIndexes = getEasyIndexes();
-    }
-    std::vector<std::string> availableCharacters = gameState.getSTRPowerslide().getArrayValue("", "available characters");
-
-    const size_t aiCountInRace = gameState.getAICountInRace();
-    const std::string fallbackCharacter = "frantic";
-
-    auto resolveAIIndex = [&](size_t raceOrderIndex) -> size_t
-    {
-        if(aiLinearIndexes.empty() || aiIndexes.empty())
-        {
-            return 0;
-        }
-
-        if(raceOrderIndex >= aiLinearIndexes.size())
-        {
-            raceOrderIndex = aiLinearIndexes.size() - 1;
-        }
-
-        size_t aiIndex = aiLinearIndexes[raceOrderIndex];
-        if(aiIndex >= aiIndexes.size())
-        {
-            aiIndex = aiIndexes.size() - 1;
-        }
-
-        return aiIndexes[aiIndex];
-    };
-
-    auto getCharacterByAiIndex = [&](size_t aiIndex) -> std::string
-    {
-        if(availableCharacters.empty())
-        {
-            return fallbackCharacter;
-        }
-
-        if(aiIndex >= availableCharacters.size())
-        {
-            aiIndex %= availableCharacters.size();
-        }
-
-        return availableCharacters[aiIndex];
-    };
-
+    std::vector<std::string> res;
     for(size_t q = 0; q < gameState.getAICountInRace(); ++q)
     {
-        const size_t raceOrderIndex = aiCountInRace - q - 1;
-        const size_t aiIndex = resolveAIIndex(raceOrderIndex);
-        res.push_back(getCharacterByAiIndex(aiIndex));
+        res.push_back(own.empty() ? std::string() : own[q % own.size()]);
+        resAISlot.push_back(q);
     }
-
-    for(size_t q = 0; q < gameState.getAICountInRace(); ++q)
-    {
-        const size_t raceOrderIndex = aiCountInRace - q - 1;
-        const size_t aiIndex = resolveAIIndex(raceOrderIndex);
-
-        if(gameState.getAIStrength() == Insane || gameState.getAIStrength() == UltraInsane)
-            resAISlot.push_back(getSlotInsaneIndex(aiIndex));
-        else
-            resAISlot.push_back(getSlotIndex(aiIndex));
-    }
-
-    //solve collision
-    for(size_t q = 0; q < playersCharacters.size(); ++q)
-    {
-        std::string playerCharacter = playersCharacters[q];
-
-        std::vector<std::string>::iterator found = std::find(res.begin(), res.end(), playerCharacter);
-        if(found != res.end())
-        {
-            size_t newCharIndex = 0;
-            while(newCharIndex < GameState::mRaceGridCarsMax)
-            {
-                size_t aiIndex = 0;
-                if(!aiIndexes.empty())
-                {
-                    aiIndex = aiIndexes[newCharIndex % aiIndexes.size()];
-                }
-
-                std::string newCharName = getCharacterByAiIndex(aiIndex);
-                if(newCharName != playerCharacter)
-                {
-                    std::vector<std::string>::const_iterator foundMore = std::find(res.begin(), res.end(), newCharName);
-                    if(foundMore == res.end())
-                    {
-                        (*found) = newCharName;
-
-                        size_t foundIndex = found - res.begin();
-                        if(gameState.getAIStrength() == Insane)
-                            resAISlot[foundIndex] = getSlotInsaneIndex(aiIndex);
-                        else
-                            resAISlot[foundIndex] = getSlotIndex(aiIndex);
-
-                        break;
-                    }
-                }
-
-                ++newCharIndex;
-            }
-        }
-    }
-
     return res;
 }
 
@@ -204,13 +119,12 @@ std::vector<size_t> RacingGridGeneration::getHardIndexes() const
     return aiIndexes;
 }
 
-size_t RacingGridGeneration::getSlot(const GameState& gameState, const std::string& character) const
+size_t RacingGridGeneration::getSlot(const GameState&, const std::string& character) const
 {
-    const std::vector<std::string> characters = gameState.getSTRPowerslide().getArrayValue("", "available characters");
-    const size_t index = std::find(characters.begin(), characters.end(), character) - characters.begin();
-    if(index >= sizeof(slotRemapper) / sizeof(slotRemapper[0]))
-        return 0;
-    return gameState.getAIStrength() == Insane || gameState.getAIStrength() == UltraInsane ? getSlotInsaneIndex(index) : getSlotIndex(index);
+    for(size_t q = 0; q < DirtData::skins().size(); ++q)
+        if(DirtData::skins()[q].folder == character)
+            return q % GameState::mRaceGridCarsMax;
+    return 0;
 }
 
 size_t RacingGridGeneration::getSlotIndex(size_t index) const

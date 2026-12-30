@@ -2,7 +2,7 @@
 // WiiFrontEnd.cpp, inside its namespace. The server is in server/, and the PC version uses the same one.
 namespace
 {
-    const char* const kOnlineFile = "sd:/powerslide/wii_online.txt";
+    const char* const kOnlineFile = "sd:/dirttrack/wii_online.txt";
     const size_t kNameLength = 15;
 #if defined(X360)
     const char* const kConsole = "XBOX 360";
@@ -38,7 +38,7 @@ namespace
         {
             if(player == me || mates.count(player))
                 return;
-            const Mate mate = {"frantic", false};
+            const Mate mate = {DirtData::anySkin(), false};
             mates[player] = mate;
         }
         void drop(const std::string& player)
@@ -266,7 +266,7 @@ namespace
         }
         else
         {
-            if(!kTracks[sRoom.track].race)
+            if(false)
                 sRoom.track = 0;
             sRoom.name = sServer.name + "'S ROOM";
             sRoom.leader = sServer.name;
@@ -289,7 +289,7 @@ namespace
     void announce(GameState& gs, const std::string& words)
     {
         // A host is always ready: the race starts when it says so.
-        const MultiplayerLobbyData data(sRoom.host || sRoom.ready, (*sDrivers)[sChoice.driver], words, sRoom.host ? kTracks[sRoom.track].name : "",
+        const MultiplayerLobbyData data(sRoom.host || sRoom.ready, (*sDrivers)[sChoice.driver], words, sRoom.host ? trackName(sRoom.track) : "",
             sRoom.computers, sRoom.level, sRoom.laps);
         sRoom.controller->sendLobbyMessage(data, true);
         sRoom.announce = 0;
@@ -301,13 +301,13 @@ namespace
         for(size_t i = 0; i < sDrivers->size(); ++i)
             if(lower((*sDrivers)[i]) == lower(driver))
                 return (*sDrivers)[i];
-        return "frantic";
+        return DirtData::anySkin();
     }
 
     void startAsHost(GameState& gs)
     {
         MultiplayerControllerMaster* const master = static_cast<MultiplayerControllerMaster*>(sRoom.controller.get());
-        gs.setRaceParameters(kTracks[sRoom.track].name, static_cast<AIStrength>(sRoom.level), sRoom.laps);
+        gs.setRaceParameters(trackName(sRoom.track), static_cast<AIStrength>(sRoom.level), sRoom.laps);
         gs.setAICountInRace(sRoom.computers);
         std::vector<size_t> slots;
         std::vector<std::string> taken = master->getAllPlayersSkins();
@@ -319,7 +319,7 @@ namespace
             gs.getAICar(q).setSlotIndex(slots[q]);
         }
         master->setAISkins(computers);
-        master->startSession(kTracks[sRoom.track].name, sRoom.level, sRoom.laps);
+        master->startSession(trackName(sRoom.track), sRoom.level, sRoom.laps);
     }
 
     // The game's settings for the race that the server has started.
@@ -344,7 +344,7 @@ namespace
         gs.setMultiplayerMaster(race.mIsHost);
         gs.setTransmissionType(sChoice.gears ? trAuto : trManual);
         gs.setKMPh(sChoice.units != 0);
-        gs.setRaceParameters(kTracks[sRoom.track].name, static_cast<AIStrength>(sRoom.level), sRoom.laps);
+        gs.setRaceParameters(trackName(sRoom.track), static_cast<AIStrength>(sRoom.level), sRoom.laps);
         if(!race.mIsHost)
             gs.setAICountInRace(0);
         else if(!sRoom.host)
@@ -362,7 +362,7 @@ namespace
         saveChoice(sChoice, *sDrivers);
         sMode = ModeRaceMulti;
         freeImages();
-        WiiDebugLog("[NET] race on %s, %u players, %u computers\n", kTracks[sRoom.track].name,
+        WiiDebugLog("[NET] race on %s, %u players, %u computers\n", trackName(sRoom.track).c_str(),
             static_cast<unsigned int>(race.mPlayers.size()), static_cast<unsigned int>(race.mAISkins.size()));
     }
 
@@ -477,7 +477,7 @@ namespace
                     switch(at)
                     {
                     case RoomDriver: sChoice.driver = cycle(sChoice.driver, by, 0, static_cast<int>(sDrivers->size()) - 1); break;
-                    case RoomTrack: do sRoom.track = cycle(sRoom.track, by, 0, kTrackCount - 1); while(!kTracks[sRoom.track].race); ++seen; break;
+                    case RoomTrack: sRoom.track = cycle(sRoom.track, by, 0, static_cast<int>(trackCount()) - 1); ++seen; break;
                     case RoomLaps: sRoom.laps = cycle(sRoom.laps, by, 1, 10); break;
                     case RoomLevel: sRoom.level = cycle(sRoom.level, by, 0, 3); break;
                     case RoomComputers:
@@ -554,7 +554,7 @@ namespace
             }
             else
             {
-                image(load("gameshell/track" + number(kTracks[sRoom.track].picture) + ".bmp"), 398, 64, 166, 118);
+                image(load("tracks/" + trackName(sRoom.track) + "/preview/previewa_m_2.tex"), 398, 64, 166, 118);
                 // Two lines beside the picture would not fit.
             }
             text(Small, 481, 189, 13, number(sRoom.laps) + (sRoom.laps == 1 ? " LAP" : " LAPS") +
@@ -755,7 +755,7 @@ bool onlineRoom(GameState& gs, const std::vector<OnlineResult>& results)
         for(size_t i = 0; i < names.size(); ++i)
             if(names[i] != sRoom.me)
             {
-                const Mate newcomer = {"frantic", false};
+                const Mate newcomer = {DirtData::anySkin(), false};
                 mates[names[i]] = sRoom.mates.count(names[i]) ? sRoom.mates[names[i]] : newcomer;
                 mates[names[i]].ready = false;
             }

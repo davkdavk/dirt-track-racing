@@ -1,4 +1,4 @@
-# Makefile for Wii (devkitPPC) - Powerslide Remake
+# Makefile for Wii (devkitPPC) - Dirt Track Racing
 
 # Check for devkitPPC
 ifeq ($(strip $(DEVKITPPC)),)
@@ -13,10 +13,10 @@ include $(DEVKITPPC)/wii_rules
 .DEFAULT_GOAL := all
 
 # Project settings
-TITLE		:=	PowerslideRemake
-APP_ID		:=	PWSL0000
+TITLE		:=	DirtTrackRacing
+APP_ID		:=	DTRK0000
 VERSION		:=	1.0
-TARGET		:=	powerslide
+TARGET		:=	dirttrack
 BUILD		:=	wii_build
 OBJ_DIR		:=	$(BUILD)/obj
 

@@ -172,7 +172,7 @@
 
     if(!fatInitDefault())
     {
-        std::printf("[WII] fatInitDefault failed, sd:/powerslide assets unavailable\n");
+        std::printf("[WII] fatInitDefault failed, sd:/dirttrack assets unavailable\n");
     }
 #endif
 

@@ -1,5 +1,6 @@
 
 
+#include "../wii_stubs/DirtData.h"
 #include "GameState.h"
 
 #include "PowerslideRemakeConfig.h"
@@ -176,7 +177,7 @@ void GameState::initOriginalData()
                 {
                     setAICountInRace(mAiOpponentsAmount);
                 }
-                mPSPlayerCar.setCharacterName(mPlayerSettings.getValue("", "character choice", "frantic"));
+                mPSPlayerCar.setCharacterName(mPlayerSettings.getValue("", "character choice", DirtData::anySkin()));
 
                 mOriginalDataInited = true;
             }
@@ -220,8 +221,8 @@ void GameState::loadPlayerData()
         mPlayerData.fruit = std::vector<bool>(STRPlayerSettings::PlayerData::mFruitAmount, false);
     }
 
-    setRaceParameters("desert track", mPlayerData.level);
-    mPSPlayerCar.setCharacterName("frantic");
+    setRaceParameters(DirtData::anyTrack(), mPlayerData.level);
+    mPSPlayerCar.setCharacterName(DirtData::anySkin());
 }
 
 void GameState::savePlayerData()

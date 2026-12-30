@@ -1,4 +1,5 @@
 
+#include "../../wii_stubs/DirtData.h"
 #include "MultiplayerController.h"
 
 #include <cmath>
@@ -332,7 +333,7 @@ void MultiplayerController::parseLobbyMessage(const std::string& message, Multip
     if(data.mDataType == lobbyDataRegular)
     {
         data.mIsReady = false;
-        data.mCharacterName = "frantic";
+        data.mCharacterName = DirtData::anySkin();
         data.mPlayerMessage = "";
         data.mTrackName = "";
 
@@ -373,7 +374,7 @@ void MultiplayerController::parseLobbyMessage(const std::string& message, Multip
     }
     else
     {
-        data.mCharacterName = "frantic";
+        data.mCharacterName = DirtData::anySkin();
         data.mRaceTotalTime = 9999.00f;
         data.mRaceBestTime = 9999.00f;
 

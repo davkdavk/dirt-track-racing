@@ -1,4 +1,5 @@
 
+#include "../../wii_stubs/DirtData.h"
 #include "MultiplayerControllerMaster.h"
 
 #define FLAG_IS_EJECTED multislider::Lobby::FLAG_IS_EJECTED
@@ -260,7 +261,7 @@ void MultiplayerControllerMaster::addPlayer(const std::string& playerName)
 {
     Ogre::LogManager::getSingleton().logMessage(Ogre::LML_NORMAL, "[MultiplayerControllerMaster::addPlayer]");
 
-    mAllPlayers.insert(std::make_pair(playerName, "frantic"));
+    mAllPlayers.insert(std::make_pair(playerName, DirtData::anySkin()));
     mReadyPlayers.insert(std::make_pair(playerName, false));
 }
 

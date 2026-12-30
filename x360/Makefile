@@ -1,4 +1,4 @@
-# Powerslide Remake for the Xbox 360. Needs xsdk (github.com/xenosworks/xsdk) and its compiler:
+# Dirt Track Racing for the Xbox 360. Needs xsdk (github.com/xenosworks/xsdk) and its compiler:
 #   make -C x360 XSDK=~/xsdk XSDK_TOOLCHAIN=~/xsdk-gcc
 XSDK           ?= $(HOME)/xsdk
 XSDK_TOOLCHAIN ?= $(HOME)/xsdk-gcc
@@ -27,7 +27,7 @@ all: $(OUT)/default.xex
 
 $(OUT)/default.xex: $(OUT)/powerslide.elf
 	$(PREFIX)objdump -d $< | python3 $(XSDK)/tools/xenia_scan.py
-	python3 $(XSDK)/tools/elf2xex.py --title-id 0x50575331 --title-name "Powerslide Remake" --version $(VERSION) $< $@
+	python3 $(XSDK)/tools/elf2xex.py --title-id 0x44545231 --title-name "Dirt Track Racing" --version $(VERSION) $< $@
 
 $(OUT)/powerslide.elf: $(OBJ) $(XSDK)/build/libxsdk.a
 	$(CXX) $(LDFLAGS) $(OBJ) -Wl,--start-group $(XSDK)/build/libxsdk.a -lstdc++ -lc -lm -lgcc -Wl,--end-group -o $@

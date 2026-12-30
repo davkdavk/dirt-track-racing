@@ -19,7 +19,7 @@
 #include "PFLoader.h"
 #include "Physics.h"
 
-#define PF_DIR "sd:/powerslide"
+#define PF_DIR "sd:/dirttrack"
 #define MAX_FILENAME 256
 #define TRACK_SEGMENTS 50
 #define MAX_CARS 12

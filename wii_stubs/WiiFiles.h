@@ -1,6 +1,7 @@
-// The game's data files, from one of two places on the SD card:
-//   sd:/powerslide/wii_data/...                       unpacked by wii_baker.py, used if it is there
-//   sd:/powerslide/data.pf, store.pf, gameshell.pf    straight from the PC game
+// The games' data files, as they are on the CD or the hard disk of a PC:
+//   sd:/dirttrack/dtr1/data.pf, min.pf, store.pf and patch.pf    Dirt Track Racing
+//   sd:/dirttrack/dtr2/data.pf, min.pf, store.pf                 Dirt Track Racing 2
+// One game is open at a time. DirtData makes the files that the engine wants and the games do not have.
 #ifndef WIIFILES_H
 #define WIIFILES_H
 
@@ -13,6 +14,10 @@ namespace WiiFiles
     bool find(const std::string& path, size_t& size);
     // size as given by find().
     bool read(const std::string& path, void* to, size_t size);
+    // 0 is Dirt Track Racing, 1 is Dirt Track Racing 2.
+    bool has(int game);
+    int game();
+    bool choose(int game);
     // The first file that is missing for the game to start, or empty if all are there.
     std::string missing();
 }

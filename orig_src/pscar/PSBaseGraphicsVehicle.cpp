@@ -1,4 +1,5 @@
 
+#include "../../wii_stubs/DirtData.h"
 #include "PSBaseGraphicsVehicle.h"
 
 #include "../tools/OgreTools.h"
@@ -270,9 +271,9 @@ void PSBaseGraphicsVehicle::repositionVehicle(const Ogre::Vector3& chassisPos, c
 
 std::string PSBaseGraphicsVehicle::getCarPath(const GameState& gameState) const
 {
-    std::string carName = gameState.getSTRPowerslide().getValue(mCharacterName + " parameters", "car", "feral max");
+    std::string carName = gameState.getSTRPowerslide().getValue(mCharacterName + " parameters", "car", DirtData::anyCar());
 
-    std::string de2Path = gameState.getSTRPowerslide().getValue(carName + " parameters", "base directory", "feral max");
+    std::string de2Path = gameState.getSTRPowerslide().getValue(carName + " parameters", "base directory", "data\\cars\\" + DirtData::anyCar() + "\\");
     std::set<char> delim;
     delim.insert('\\');
     std::vector<std::string> pathComponents = Tools::splitpath(de2Path, delim, false);
@@ -283,9 +284,9 @@ std::string PSBaseGraphicsVehicle::getCarPath(const GameState& gameState) const
 void PSBaseGraphicsVehicle::initSuspension(const GameState& gameState)
 {
 
-    std::string carName = gameState.getSTRPowerslide().getValue(mCharacterName + " parameters", "car", "feral max");
+    std::string carName = gameState.getSTRPowerslide().getValue(mCharacterName + " parameters", "car", DirtData::anyCar());
 
-    std::string de2Path = gameState.getSTRPowerslide().getValue(carName + " parameters", "base directory", "feral max");
+    std::string de2Path = gameState.getSTRPowerslide().getValue(carName + " parameters", "base directory", "data\\cars\\" + DirtData::anyCar() + "\\");
     std::set<char> delim;
     delim.insert('\\');
     std::vector<std::string> pathComponents = Tools::splitpath(de2Path, delim, false);
@@ -300,7 +301,7 @@ void PSBaseGraphicsVehicle::initSuspension(const GameState& gameState)
 
 std::string PSBaseGraphicsVehicle::loadTexture(const GameState& gameState, const std::string& textureName)
 {
-    std::string carName = gameState.getSTRPowerslide().getValue(mCharacterName + " parameters", "car", "feral max");
+    std::string carName = gameState.getSTRPowerslide().getValue(mCharacterName + " parameters", "car", DirtData::anyCar());
     std::string carPath = getCarPath(gameState);
 
 #if defined(__ANDROID__)

@@ -789,7 +789,7 @@ void BaseRaceMode::initModel(LoaderListener* loaderListener)
 
 #if defined(WII) || defined(__wii__)
     {
-        for(size_t s = 0; s < initialSetups.size() && s < 12; ++s)
+        for(size_t s = 0; s < initialSetups.size() && s < GameState::mRaceGridCarsMax; ++s)
         {
             const Ogre::Vector3 st = initialSetups[s].mTrackPosition.getTrans();
             WiiDebugLog("[RACE] grid slot %u trans=%.1f,%.1f,%.1f\n",
@@ -1234,7 +1234,7 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
         #if defined(WII_NATIVE_ASSET_PIPELINE)
         WiiInput::Update();
         WiiGX::Renderer& gx = WiiGX::Renderer::getInstance();
-        gx.setSceneShift(0.1244f);//the height of the dashboard
+        gx.setSceneShift(0.0f);
         gx.setFramePresentEnabled(true);
         gx.beginFrame();
         gx.renderTerrainBuffer();
@@ -1496,7 +1496,7 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
                 ++sCamLog;
             }
         }
-        gx.setSceneShift(0.1244f);//the height of the dashboard
+        gx.setSceneShift(0.0f);
         gx.setFramePresentEnabled(true);
         {
         WiiProfile::Scope profile(WiiProfile::Render);

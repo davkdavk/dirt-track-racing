@@ -28,10 +28,14 @@ void SUSLoader::load(const PFLoader& pfLoader, const std::string& subfolder, con
 
         for(size_t q = 0; q < 5; ++q)
         {
-            char partName[256];
-            char buf[1025];
+            // Not every car has five.
+            if(fileToLoad->tell() >= fileToLoad->size())
+                break;
+            char partName[1025] = "";
+            char buf[1025] = "";
             fileToLoad->readLine(buf, 1024);
-            sscanf(buf, "%s\n", partName);
+            if(sscanf(buf, "%1024s", partName) != 1)
+                break;
 
             parts[q].name = partName;
 
@@ -67,13 +71,14 @@ std::vector<Ogre::Vector3> SUSLoader::readWheelSuspension(const Ogre::DataStream
 {
     std::vector<Ogre::Vector3> res;
 
-    Ogre::uint32 pointsAmount;
-    char buf[1025];
+    unsigned int pointsAmount = 0;
+    char buf[1025] = "";
     fileToLoad->readLine(buf, 1024);
-    sscanf(buf, "%d\n", &pointsAmount);
-    for(size_t q = 0; q < pointsAmount; ++q)
+    if(sscanf(buf, "%u", &pointsAmount) != 1)
+        return res;
+    for(size_t q = 0; q < pointsAmount && fileToLoad->tell() < fileToLoad->size(); ++q)
     {
-        Ogre::Vector3 point;
+        Ogre::Vector3 point(0.0f, 0.0f, 0.0f);
         fileToLoad->readLine(buf, 1024);
         sscanf(buf, "%f,%f,%f\n", &point.x, &point.y, &point.z);
         point.z = -point.z;

@@ -16,7 +16,8 @@
 AIUtils::AIUtils() :
         mAIDistanceLength(0.0f),
         mPrevPos(Ogre::Vector3::ZERO),
-        mIsReverseEnabled(false)
+        mIsReverseEnabled(false),
+        mLane(0.0f)
 {
 }
 
@@ -47,6 +48,15 @@ void AIUtils::performAICorrection(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar
     float steeringVal;
     float accelerationVal;
     float breaksVal;
+
+    if(mAIWhole.slotMatrix.size() < 20)
+    {
+        // No brain for this one: it follows the line.
+        if(!gameState.getRaceStarted())
+            return;
+        followLine(aiCar, physicsAICar, gameState, initialVehicleSetup);
+        return;
+    }
 
     Ogre::Vector3 carPos = initialVehicleSetup.mCarGlobalPos;
 
@@ -127,6 +137,95 @@ void AIUtils::performAICorrection(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar
         }
 #endif
     }
+}
+
+void AIUtils::followLine(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup)
+{
+    const std::vector<AIData>& line = mAIWhole.aiData;
+    if(line.size() < 3)
+        return;
+    const size_t count = line.size();
+    // The line is left hand, and so is everything here.
+    Ogre::Vector3 at = initialVehicleSetup.mCarGlobalPos;
+    at.z = -at.z;
+    Ogre::Vector3 forward = aiCar->getForwardAxis();
+    forward.z = -forward.z;
+    const float speed = physicsAICar->getLinearImpulse().length() * initialVehicleSetup.mChassisInvMass * 60.0f;
+
+    // How far along the line, and then a point on it some way ahead.
+    size_t segment = 0;
+    float best = std::numeric_limits<float>::max(), bestPart = 0.0f;
+    for(size_t q = 0; q < count; ++q)
+    {
+        const Ogre::Vector3 d = line[(q + 1) % count].pos - line[q].pos;
+        const float part = Ogre::Math::Clamp((at - line[q].pos).dotProduct(d) / std::max(d.squaredLength(), 0.001f), 0.0f, 1.0f);
+        const float away = (line[q].pos + d * part).squaredDistance(at);
+        if(away < best)
+        {
+            best = away;
+            bestPart = part;
+            segment = q;
+        }
+    }
+    const auto ahead = [&](float left)
+    {
+        size_t q = segment;
+        float part = bestPart;
+        for(size_t guard = 0; guard < count * 2; ++guard)
+        {
+            const Ogre::Vector3 d = line[(q + 1) % count].pos - line[q].pos;
+            const float length = std::max(d.length(), 0.001f);
+            if(length * (1.0f - part) >= left)
+                return line[q].pos + d * (part + left / length);
+            left -= length * (1.0f - part);
+            part = 0.0f;
+            q = (q + 1) % count;
+        }
+        return line[q].pos;
+    };
+    const float look = 25.0f + speed * 0.45f;
+    const Ogre::Vector3 near = ahead(look), beyond = ahead(look + 20.0f);
+    Ogre::Vector3 way = beyond - near;
+    way.normalise();
+    const Ogre::Vector3 side(way.z, 0.0f, -way.x);// to the right
+
+    // Each has a lane of its own, and goes round whoever is in front.
+    const float lane = (static_cast<float>(aiCar->getSlotIndex() % 5) - 2.0f) * 3.0f;
+    float want = lane;
+    const PhysicsVehicle* cars[GameState::mRaceGridCarsMax];
+    size_t others = 0;
+    cars[others++] = gameState.getPlayerCar().getPhysicsVehicle();
+    for(size_t q = 0; q < gameState.getAICountInRace() && others < GameState::mRaceGridCarsMax; ++q)
+        cars[others++] = gameState.getAICar(q).getPhysicsVehicle();
+    const Ogre::Vector3 right(forward.z, 0.0f, -forward.x);
+    float close = 1.0f;
+    for(size_t q = 0; q < others; ++q)
+    {
+        if(!cars[q] || cars[q] == physicsAICar)
+            continue;
+        Ogre::Vector3 to = cars[q]->getVehicleSetup().mCarGlobalPos;
+        to.z = -to.z;
+        to -= at;
+        const float front = to.dotProduct(forward), across = to.dotProduct(right);
+        if(front > 0.0f && front < 45.0f && fabsf(across) < 9.0f)
+        {
+            want += across > 0.0f ? -9.0f : 9.0f;
+            if(front < 16.0f && fabsf(across) < 5.0f)
+                close = 0.6f;
+            break;
+        }
+    }
+    mLane += Ogre::Math::Clamp(want - mLane, -0.25f, 0.25f);
+
+    const Ogre::Vector3 to = near + side * mLane - at;
+    const float angle = atan2(to.dotProduct(right), to.dotProduct(forward));
+    const float skill = 0.86f + 0.045f * static_cast<float>(std::min(static_cast<int>(gameState.getAIStrength()), 3)) -
+        0.004f * static_cast<float>(aiCar->getSlotIndex());
+    float throttle = speed < 45.0f || fabsf(angle) < 0.25f ? 1.0f : 0.0f;
+    physicsAICar->setSteering(Ogre::Math::Clamp(-angle * 1.5f, -0.95f, 0.95f));
+    physicsAICar->setAcceleration(throttle * skill * close);
+    physicsAICar->setBreaks(speed > 60.0f && fabsf(angle) > 0.6f ? 0.5f : 0.0f);
+    aiCar->setAcceleration(throttle > 0.0f);// for particles
 }
 
 void AIUtils::raceStarted()

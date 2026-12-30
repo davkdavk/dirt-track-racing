@@ -1,4 +1,5 @@
 
+#include "../../wii_stubs/DirtData.h"
 #include "MultiplayerControllerSlave.h"
 
 #define FLAG_IS_EJECTED multislider::Lobby::FLAG_IS_EJECTED
@@ -140,7 +141,7 @@ void MultiplayerControllerSlave::onSessionStart(multislider::Lobby* lobby, const
 
     std::vector<std::string> aiSkins;
     std::map<std::string, std::string> readyPlayers;
-    std::string trackName = "dam";
+    std::string trackName = DirtData::anyTrack();
     size_t aiStrength = 0;
     size_t lapsCount = 3;
 

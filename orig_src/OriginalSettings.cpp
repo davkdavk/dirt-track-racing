@@ -3,6 +3,7 @@
 
 #include "loaders/STRLoader.h"
 
+#include "../wii_stubs/DirtData.h"
 #include "tools/Tools.h"
 #include "tools/OgreTools.h"
 
@@ -258,7 +259,7 @@ std::string STRPowerslide::getBaseCarFromCar(const std::string& car)const
 
 std::string STRPowerslide::getCarFromCharacter(const std::string& character)const
 {
-    std::string res = getValue(character + " parameters", "car", "feral max");
+    std::string res = getValue(character + " parameters", "car", DirtData::anyCar());
 
     return res;
 }

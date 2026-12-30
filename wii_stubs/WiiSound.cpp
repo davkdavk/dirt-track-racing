@@ -128,21 +128,21 @@ namespace WiiSound
         ASND_Init();
         ASND_Pause(0);
         sReady = true;
-        get(sEffects, "gameshell/over.its");
-        get(sEffects, "gameshell/down.its");
+        get(sEffects, "shell/sfx/over.its");
+        get(sEffects, "shell/sfx/down.its");
     }
 
     void play(Effect effect, float volume)
     {
         static const char* files[EffectCount] = {
-            "sfx/beeps/8bst1.its", "sfx/beeps/8bst2.its", "sfx/beeps/8bst3.its",
+            "sfx/countdown/three.its", "sfx/countdown/two.its", "sfx/countdown/one.its", "sfx/countdown/go.its",
             "sfx/crashes/8bcrash1.its", "sfx/crashes/8bcrash2.its",
-            "gameshell/over.its", "gameshell/down.its"};
+            "shell/sfx/over.its", "shell/sfx/down.its"};
         if(!sReady)
             return;
         const bool crash = effect == Crash || effect == BigCrash;
         once(crash ? VoiceCrash : VoiceEffect, get(sEffects, files[effect]), crash ? volume * 0.6f :
-            effect == Ready || effect == Set || effect == Go ? volume * 0.35f : volume * 0.8f);
+            effect <= Go ? volume * 0.35f : volume * 0.8f);
     }
 
     void playSurfaceHit(int sample, float volume)
@@ -159,17 +159,17 @@ namespace WiiSound
         stopRace();
         if(!sReady)
             return;
-        static const char* parts[3] = {"eng_low", "eng_mid", "eng_high"};
+        static const char* parts[3] = {"8beng1", "8beng2", "8beng3"};
         for(int i = 0; i < 3; ++i)
         {
-            const Sample* s = get(sRaceSamples, playerCar + "/sfx/enggears/" + parts[i] + ".its");
+            const Sample* s = get(sRaceSamples, "sfx/enggears/" + std::string(parts[i]) + ".its");
             sCurves[i] = curves[i];
             sEngineRate[i] = s ? s->rate : 11025;
             loop(VoiceEngine + i, s);
         }
         sOtherCars = otherCars;
         for(size_t i = 0; i < otherCars.size(); ++i)
-            get(sRaceSamples, otherCars[i] + "/sfx/enggears/eng_high.its");
+            get(sRaceSamples, "sfx/enggears/8bextcar.its");
         for(int i = 0; i < 8; ++i)
             get(sRaceSamples, surfaceFile(i));
         // Loaded now so that the first use does not stop the game to read the card.
@@ -181,9 +181,10 @@ namespace WiiSound
         }
         get(sEffects, "sfx/crashes/8bcrash1.its");
         get(sEffects, "sfx/crashes/8bcrash2.its");
-        get(sEffects, "sfx/beeps/8bst1.its");
-        get(sEffects, "sfx/beeps/8bst2.its");
-        get(sEffects, "sfx/beeps/8bst3.its");
+        get(sEffects, "sfx/countdown/three.its");
+        get(sEffects, "sfx/countdown/two.its");
+        get(sEffects, "sfx/countdown/one.its");
+        get(sEffects, "sfx/countdown/go.its");
         for(int i = 0; i < OtherVoices; ++i)
             sOtherOnVoice[i] = -1;
         sSurface = -1;
@@ -246,7 +247,7 @@ namespace WiiSound
                 if(sOtherOnVoice[v] < 0) spare = v;
             }
             const Sample* s = static_cast<size_t>(car) < sOtherCars.size()
-                ? get(sRaceSamples, sOtherCars[car] + "/sfx/enggears/eng_high.its") : NULL;
+                ? get(sRaceSamples, "sfx/enggears/8bextcar.its") : NULL;
             if(!s)
                 continue;
             if(voice < 0)

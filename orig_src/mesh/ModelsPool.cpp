@@ -1,4 +1,5 @@
 
+#include "../../wii_stubs/DirtData.h"
 #include <map>
 
 #include "ModelsPool.h"
@@ -228,8 +229,8 @@ void ModelsPool::getCopyOfVehicle(const GameState& gameState, const std::string&
 #if defined(WII) || defined(__wii__)
     WiiDebugLog("[MODEL] getCopyOfVehicle: Wii direct upload for '%s'\n", vehicleName.c_str());
     {
-        std::string carName = gameState.getSTRPowerslide().getValue(vehicleName + " parameters", "car", "feral max");
-        std::string de2Path = gameState.getSTRPowerslide().getValue(carName + " parameters", "base directory", "feral max");
+        std::string carName = gameState.getSTRPowerslide().getValue(vehicleName + " parameters", "car", DirtData::anyCar());
+        std::string de2Path = gameState.getSTRPowerslide().getValue(carName + " parameters", "base directory", "data\\cars\\" + DirtData::anyCar() + "\\");
         std::set<char> delim;
         delim.insert('\\');
         std::vector<std::string> pathComponents = Tools::splitpath(de2Path, delim, false);
@@ -302,7 +303,7 @@ void ModelsPool::getCopyOfVehicle(const GameState& gameState, const std::string&
     }
     else
     {
-        std::string de2Path = gameState.getSTRPowerslide().getValue(vehicleName + " parameters", "base directory", "feral max");
+        std::string de2Path = gameState.getSTRPowerslide().getValue(vehicleName + " parameters", "base directory", "data\\cars\\" + DirtData::anyCar() + "\\");
         std::set<char> delim;
         delim.insert('\\');
         std::vector<std::string> pathComponents = Tools::splitpath(de2Path, delim, false);

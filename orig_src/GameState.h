@@ -108,9 +108,9 @@ public:
     static const int mLapsMin = 1;
     static const int mLapsMax = 10;
 
-    static const size_t mRaceGridCarsMax = 12;
+    static const size_t mRaceGridCarsMax = 16;
     static const int mAIMin = 3;
-    static const int mAIMax = 11;
+    static const int mAIMax = 15;
 
     bool checkKeyCode(OIS::KeyCode code, InputKeyMapping index) const;
     bool checkKeyCode(OIS::MouseButtonID id, InputKeyMapping index) const;
@@ -378,12 +378,12 @@ private:
     size_t mMultiplayerServerPort;
     size_t mMultiplayerBroadcastInterval;
 
-    static const int mMultiplayerMaxAI = 11;
+    static const int mMultiplayerMaxAI = 15;
 
     size_t mMultiplayerAmountAI;
     PSMultiplayerCar mMultiplayerCarAI[mMultiplayerMaxAI];
 
-    static const int mMultiplayerMaxHumans = 11;
+    static const int mMultiplayerMaxHumans = 15;
     PSMultiplayerCar mMultiplayerCarHuman[mMultiplayerMaxHumans];
     std::map<std::string, size_t> mMultiplayerCarHumanIndexes;
     size_t mMultiplayerHumanPlaces;

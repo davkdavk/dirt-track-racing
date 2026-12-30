@@ -1,4 +1,5 @@
 
+#include "../../wii_stubs/DirtData.h"
 #include "PSBaseCar.h"
 
 #include "../tools/OgreTools.h"
@@ -69,7 +70,7 @@ void PSBaseCar::initModel(  lua_State * pipeline,
     STRSettings misSettings;
     misSettings.parse(gameState.getPFLoaderStore(), "data/misc", "car_misc.str");
 
-    std::string carName = gameState.getSTRPowerslide().getValue(characterName + " parameters", "car", "feral max");
+    std::string carName = gameState.getSTRPowerslide().getValue(characterName + " parameters", "car", DirtData::anyCar());
     std::string carPath = getCarPath(gameState);
 
     //init parms
@@ -492,9 +493,9 @@ void PSBaseCar::initSounds(lua_State * pipeline, const GameState& gameState)
 
     stopSounds();
 
-    std::string carName = gameState.getSTRPowerslide().getValue(getCharacterName() + " parameters", "car", "feral max");
+    std::string carName = gameState.getSTRPowerslide().getValue(getCharacterName() + " parameters", "car", DirtData::anyCar());
 
-    std::string de2Path = gameState.getSTRPowerslide().getValue(carName + " parameters", "base directory", "feral max");
+    std::string de2Path = gameState.getSTRPowerslide().getValue(carName + " parameters", "base directory", "data\\cars\\" + DirtData::anyCar() + "\\");
     std::set<char> delim;
     delim.insert('\\');
     std::vector<std::string> pathComponents = Tools::splitpath(de2Path, delim, false);

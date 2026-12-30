@@ -1,4 +1,5 @@
 #include "WiiFiles.h"
+#include "DirtData.h"
 #include "../orig_src/WiiDebugLog.h"
 
 #include <algorithm>
@@ -13,10 +14,12 @@ namespace WiiFiles
 {
     namespace
     {
-        const char* const kLoose = "sd:/powerslide/wii_data/";
-        const char* const kPacks[] = {"data.pf", "store.pf", "gameshell.pf"};
-        const int kPackCount = 3;
-        const char* const kFolders[] = {"sd:/powerslide/", "sd:/apps/powerslide/", "sd:/"};
+        // Patches come first, as the first file of a name is the one that counts.
+        const char* const kPacks[] = {"patch.pf", "store.pf", "min.pf", "data.pf"};
+        const int kPackCount = 4;
+        const int kNeeded = 1;// all but patch.pf
+        const int kGames = 2;
+        const char* const kFolders[kGames] = {"sd:/dirttrack/dtr1/", "sd:/dirttrack/dtr2/"};
         const size_t kNone = 0xFFFFFFFFu;
 
         struct Entry
@@ -28,8 +31,9 @@ namespace WiiFiles
         };
 
         bool sStarted = false;
-        bool sLoose = false;
-        int sPack[kPackCount] = {-1, -1, -1};
+        int sGame = 0;
+        bool sOpen = false;
+        int sPack[kPackCount] = {-1, -1, -1, -1};
         std::vector<char> sNames;
         std::vector<Entry> sEntries;
 
@@ -158,32 +162,28 @@ namespace WiiFiles
             return true;
         }
 
+        void closePacks()
+        {
+            for(int pack = 0; pack < kPackCount; ++pack)
+            {
+                if(sPack[pack] >= 0)
+                    ::close(sPack[pack]);
+                sPack[pack] = -1;
+            }
+            sNames.clear();
+            sEntries.clear();
+            sOpen = false;
+        }
+
+        bool openPacks(int game);
+
         void start()
         {
             if(sStarted)
                 return;
             sStarted = true;
-            struct stat info;
-            sLoose = ::stat((std::string(kLoose) + "powerslide.str").c_str(), &info) == 0;
-            if(sLoose)
-            {
-                WiiDebugLog("[FILES] unpacked files in %s\n", kLoose);
-                return;
-            }
-            for(int pack = 0; pack < kPackCount; ++pack)
-            {
-                for(size_t folder = 0; folder < sizeof(kFolders) / sizeof(kFolders[0]) && sPack[pack] < 0; ++folder)
-                    sPack[pack] = ::open((std::string(kFolders[folder]) + kPacks[pack]).c_str(), O_RDONLY);
-                if(sPack[pack] >= 0 && !addPack(pack))
-                {
-                    WiiDebugLog("[FILES] fail: %s cannot be read\n", kPacks[pack]);
-                    ::close(sPack[pack]);
-                    sPack[pack] = -1;
-                }
-            }
-            std::stable_sort(sEntries.begin(), sEntries.end(), ByName());
-            WiiDebugLog("[FILES] %u files in data.pf %s, store.pf %s, gameshell.pf %s\n", static_cast<unsigned int>(sEntries.size()),
-                sPack[0] >= 0 ? "ok" : "missing", sPack[1] >= 0 ? "ok" : "missing", sPack[2] >= 0 ? "ok" : "missing");
+            for(int game = 0; game < kGames && !sOpen; ++game)
+                openPacks(game);
         }
 
         const Entry* lookUp(const std::string& path)
@@ -193,25 +193,52 @@ namespace WiiFiles
             return found != sEntries.end() && name == &sNames[found->name] ? &*found : NULL;
         }
 
-        bool endsWith(const std::string& text, const char* end)
+        struct Packs : DirtData::Source
         {
-            const size_t size = strlen(end);
-            return text.size() >= size && text.compare(text.size() - size, size, end) == 0;
-        }
+            bool find(const std::string& path, size_t& size)
+            {
+                const Entry* entry = lookUp(path);
+                if(entry)
+                    size = entry->length;
+                return entry != NULL;
+            }
+            bool read(const std::string& path, void* to, size_t size)
+            {
+                const Entry* entry = lookUp(path);
+                return entry && size <= entry->length && readAt(sPack[entry->pack], entry->offset, to, size);
+            }
+            void list(const std::string& start, std::vector<std::string>& paths)
+            {
+                std::vector<Entry>::const_iterator at = std::lower_bound(sEntries.begin(), sEntries.end(), start.c_str(), ByName());
+                for(; at != sEntries.end() && strncmp(&sNames[at->name], start.c_str(), start.size()) == 0; ++at)
+                    if(paths.empty() || paths.back() != &sNames[at->name])
+                        paths.push_back(&sNames[at->name]);
+            }
+        };
+        Packs sSource;
 
-        // What wii_baker.py does to the files it unpacks.
-        void toBigEndian(const std::string& path, unsigned char* data, size_t size)
+        bool openPacks(int game)
         {
-            const std::string name = tidy(path);
-            if(endsWith(name, ".vtx") || endsWith(name, ".msh"))
-                for(size_t i = 0; i + 4 <= size; i += 4)
+            closePacks();
+            sGame = game;
+            bool all = true;
+            for(int pack = 0; pack < kPackCount; ++pack)
+            {
+                sPack[pack] = ::open((std::string(kFolders[game]) + kPacks[pack]).c_str(), O_RDONLY);
+                if(sPack[pack] >= 0 && !addPack(pack))
                 {
-                    std::swap(data[i], data[i + 3]);
-                    std::swap(data[i + 1], data[i + 2]);
+                    WiiDebugLog("[FILES] fail: %s cannot be read\n", kPacks[pack]);
+                    ::close(sPack[pack]);
+                    sPack[pack] = -1;
                 }
-            else if(endsWith(name, ".idx"))
-                for(size_t i = 0; i + 2 <= size; i += 2)
-                    std::swap(data[i], data[i + 1]);
+                all = all && (pack < kNeeded || sPack[pack] >= 0);
+            }
+            std::stable_sort(sEntries.begin(), sEntries.end(), ByName());
+            sOpen = all && DirtData::open(sSource);
+            WiiDebugLog("[FILES] game %d: %u files, %u tracks, %u cars, %u paint jobs, %s\n", game + 1, static_cast<unsigned int>(sEntries.size()),
+                static_cast<unsigned int>(DirtData::tracks().size()), static_cast<unsigned int>(DirtData::cars().size()),
+                static_cast<unsigned int>(DirtData::skins().size()), sOpen ? "ok" : "not complete");
+            return sOpen;
         }
     }
 
@@ -219,48 +246,65 @@ namespace WiiFiles
     {
         start();
         size = 0;
-        if(sLoose)
+        const DirtData::Bytes* made;
+        const std::string name = tidy(path);
+        if(DirtData::make(name, made))
         {
-            struct stat info;
-            if(::stat((kLoose + path).c_str(), &info) != 0)
-                return false;
-            size = static_cast<size_t>(info.st_size);
+            size = made->size();
             return true;
         }
-        const Entry* entry = lookUp(path);
-        if(entry)
-            size = entry->length;
-        return entry != NULL;
+        return sSource.find(name, size);
     }
 
     bool read(const std::string& path, void* to, size_t size)
     {
         start();
-        // Straight from the card into place, in one read: stdio would copy the file
-        // through a small buffer of its own.
-        if(sLoose)
+        const DirtData::Bytes* made;
+        const std::string name = tidy(path);
+        if(DirtData::make(name, made))
         {
-            const int fd = ::open((kLoose + path).c_str(), O_RDONLY);
-            if(fd < 0)
+            if(size > made->size())
                 return false;
-            const bool ok = readAt(fd, 0, to, size);
-            ::close(fd);
-            return ok;
+            memcpy(to, made->data(), size);
+            return true;
         }
-        const Entry* entry = lookUp(path);
-        if(!entry || size > entry->length || !readAt(sPack[entry->pack], entry->offset, to, size))
-            return false;
-        toBigEndian(path, static_cast<unsigned char*>(to), size);
+        return sSource.read(name, to, size);
+    }
+
+    bool has(int game)
+    {
+        for(int pack = kNeeded; pack < kPackCount; ++pack)
+        {
+            struct stat info;
+            if(::stat((std::string(kFolders[game]) + kPacks[pack]).c_str(), &info) != 0)
+                return false;
+        }
         return true;
+    }
+
+    int game()
+    {
+        start();
+        return sGame;
+    }
+
+    bool choose(int game)
+    {
+        start();
+        return (game == sGame && sOpen) || openPacks(game);
     }
 
     std::string missing()
     {
         start();
-        if(!sLoose)
-            for(int pack = 0; pack < kPackCount; ++pack)
-                if(sPack[pack] < 0)
-                    return kPacks[pack];
-        return std::string();
+        if(sOpen)
+            return std::string();
+        for(int pack = kNeeded; pack < kPackCount; ++pack)
+        {
+            struct stat info;
+            if(::stat((std::string(kFolders[0]) + kPacks[pack]).c_str(), &info) != 0)
+                return kPacks[pack];
+        }
+        return "data.pf";
     }
 }

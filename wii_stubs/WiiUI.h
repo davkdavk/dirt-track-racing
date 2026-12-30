@@ -20,7 +20,7 @@ namespace WiiUI
     enum Font { Big, Small };
     enum Align { Left, Center, Right };
 
-    // Path under sd:/powerslide/wii_data/data. Reads .tex, .tga and .bmp. Kept until freeImages().
+    // Path under sd:/dirttrack/wii_data/data. Reads .tex, .tga and .bmp. Kept until freeImages().
     // NULL if the file is missing, which every draw call accepts.
     Image* load(const std::string& path, LoadMode mode = Plain);
     void freeImages();

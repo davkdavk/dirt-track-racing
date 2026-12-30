@@ -2,6 +2,7 @@
 
 #include "WiiFrontEnd.h"
 #include "../../wii_stubs/WiiFiles.h"
+#include "../../wii_stubs/DirtData.h"
 
 #include <algorithm>
 #include <math.h>
@@ -27,9 +28,9 @@
 #endif
 // Shown under the title, so that there is no doubt which one is running. Goes up with every one handed out.
 #if defined(X360)
-#define VERSION "TEST 8"
+#define VERSION "TEST 1"
 #else
-#define VERSION "BUILD 9"
+#define VERSION "BUILD 1"
 #endif
 #if defined(X360)
 #include <xsdk/xam.h>
@@ -37,13 +38,13 @@
 #define PICK "A: PICK"
 #define GO_BACK "B: BACK"
 #define TO_QUIT "PRESS A TO QUIT"
-#define WHERE_1 "Copy these three into the Powerslide folder, beside default.xex:"
+#define WHERE_1 "Copy these from the PC game into a folder named dtr1, beside default.xex:"
 #define WHERE_2 "The game files are not complete."
 #else
 #define PICK "A OR 2: PICK"
 #define GO_BACK "B OR 1: BACK"
 #define TO_QUIT "PRESS A, 2 OR HOME TO QUIT"
-#define WHERE_1 "Copy these three into a folder named powerslide on the SD card:"
+#define WHERE_1 "Copy these from the PC game to dirttrack/dtr1 on the SD card:"
 #define WHERE_2 "The game files on the SD card are not complete."
 #endif
 
@@ -53,8 +54,8 @@ namespace WiiFrontEnd
     {
         using namespace WiiUI;
 
-        const char* const kSettingsFile = "sd:/powerslide/wii_settings.txt";
-        const char* const kProgressFile = "sd:/powerslide/wii_progress.txt";
+        const char* const kSettingsFile = "sd:/dirttrack/wii_settings.txt";
+        const char* const kProgressFile = "sd:/dirttrack/wii_progress.txt";
         const u32 kWhite = 0xFFFFFFFF, kDim = 0xB9A58CFF, kOrange = 0xFF9A1EFF, kDark = 0x000000B0;
         const u32 kRowBack = 0xFF8A0038, kButton = 0xC24A00E0, kRed = 0xFF5030FF;
         // A TV may hide the outer 5% of the picture.
@@ -158,53 +159,50 @@ namespace WiiFrontEnd
             return text;
         }
 
-        struct Track { const char* name; int picture; bool race; };
-        // Pictures are data/gameshell/trackN.bmp.
-        const Track kTracks[] = {
-            {"desert track", 1, true}, {"speedway track", 0, true}, {"dam", 4, true}, {"mountain forest track", 6, true},
-            {"mineshaft", 5, true}, {"alpine track", 3, true}, {"city track", 2, true}, {"nutopia track", 7, true},
-            {"stunt track", 9, false}, {"luge track", 8, false}, {"Foxnhound1 track", 10, false}, {"Foxnhound2 track", 11, false}};
-        const int kTrackCount = sizeof(kTracks) / sizeof(kTracks[0]);
-
-        const char* const kLevels[] = {"NOVICE", "ADVANCED", "EXPERT", "INSANE"};
-
-        // Tracks with a lap to time. The others are open maps to drive about in.
-        bool timed(int track) { return kTracks[track].race || std::string(kTracks[track].name) == "luge track"; }
+        size_t trackCount() { return DirtData::tracks().size(); }
+        const std::string& trackName(int index) { return DirtData::tracks()[index].folder; }
 
         int trackIndex(const std::string& name)
         {
-            const std::string plain = lower(name) == "speedway night track" ? "speedway track" : lower(name);
-            for(int i = 0; i < kTrackCount; ++i)
-                if(lower(kTracks[i].name) == plain)
-                    return i;
+            for(size_t i = 0; i < trackCount(); ++i)
+                if(DirtData::tracks()[i].folder == lower(name))
+                    return static_cast<int>(i);
             return 0;
         }
 
-        std::string trackTitle(const GameState& gs, int index)
+        std::string trackTitle(const GameState&, int index) { return upper(DirtData::tracks()[index].title); }
+
+        const DirtData::Skin* skinOf(const std::string& driver)
         {
-            if(index == 10) return "FOX N HOUND 1";
-            if(index == 11) return "FOX N HOUND 2";
-            return upper(gs.getSTRPowerslide().getValue(std::string(kTracks[index].name) + " parameters", "english", kTracks[index].name));
+            const std::vector<DirtData::Skin>& all = DirtData::skins();
+            for(size_t i = 0; i < all.size(); ++i)
+                if(all[i].folder == lower(driver))
+                    return &all[i];
+            return NULL;
         }
 
-        std::string carTitle(const GameState& gs, const std::string& driver)
+        const DirtData::Car* carOf(const std::string& driver)
         {
-            std::string car = gs.getSTRPowerslide().getValue(driver + " parameters", "car", "feral max");
-            std::vector<std::string> names = gs.getSTRPowerslide().getArrayValue(car + " parameters", "names");
-            if(names.empty())
-            {
-                // "mustang2" is another body for the "mustang".
-                while(!car.empty() && isdigit(static_cast<unsigned char>(car[car.size() - 1])))
-                    car.resize(car.size() - 1);
-                names = gs.getSTRPowerslide().getArrayValue(car + " parameters", "names");
-            }
-            return upper(names.empty() ? car : names[0]);
+            const DirtData::Skin* skin = skinOf(driver);
+            const std::vector<DirtData::Car>& all = DirtData::cars();
+            for(size_t i = 0; skin && i < all.size(); ++i)
+                if(all[i].folder == skin->car)
+                    return &all[i];
+            return NULL;
+        }
+
+        const char* const kLevels[] = {"NOVICE", "ADVANCED", "EXPERT", "INSANE"};
+
+        std::string carTitle(const GameState&, const std::string& driver)
+        {
+            const DirtData::Car* car = carOf(driver);
+            return car ? upper(car->title) : "";
         }
 
         std::string driverTitle(const std::string& driver)
         {
-            const std::string title = STRPowerslide::getCharacterTitle(lower(driver));
-            return upper(title.empty() ? driver : title);
+            const DirtData::Skin* skin = skinOf(driver);
+            return upper(skin ? skin->title : driver);
         }
 
         // The championship level at which the original opens a driver, car or track.
@@ -225,23 +223,11 @@ namespace WiiFrontEnd
             return tracks;
         }
 
-        // "car3_1s.bmp" is a driver's small icon; "car3_1.bmp" and "char3_1.bmp" the large pictures.
-        std::string driverIcon(const GameState& gs, const std::string& driver)
+        // Its paint, as the picture that is wrapped round the car.
+        Image* driverPicture(const GameState&, const std::string& driver)
         {
-            return lower(gs.getSTRPowerslide().getValue(driver + " parameters", "icon", "car0_0s.bmp"));
-        }
-
-        Image* driverPicture(const GameState& gs, const std::string& driver)
-        {
-            std::string id = driverIcon(gs, driver);
-            id = id.substr(0, id.find('.'));
-            if(!id.empty() && id[id.size() - 1] == 's')
-                id.resize(id.size() - 1);
-            const std::string person = "char" + id.substr(std::min<size_t>(3, id.size())) + ".bmp";
-            size_t size = 0;
-            if(WiiFiles::find("data/gameshell/" + person, size))
-                return load("gameshell/" + person);
-            return load("gameshell/" + id + ".bmp");
+            const DirtData::Skin* skin = skinOf(driver);
+            return skin ? load("cars/" + skin->car + "/textures/default/" + skin->folder + "/texture_m_1.tex") : NULL;
         }
 
         float recordTime(const GameState& gs, const std::string& track)
@@ -271,7 +257,7 @@ namespace WiiFrontEnd
             FILE* f = fopen(kSettingsFile, "wb");
             if(!f)
                 return;
-            fprintf(f, "%s\n%s\n%d %d %d %d %d\n", kTracks[c.track].name, drivers[c.driver].c_str(), c.level, c.opponents, c.laps, c.gears, c.units);
+            fprintf(f, "%s\n%s\n%d %d %d %d %d\n", trackName(c.track).c_str(), drivers[c.driver].c_str(), c.level, c.opponents, c.laps, c.gears, c.units);
             fprintf(f, "%d %s\n", c.champLevel, drivers[c.champDriver].c_str());
 #if defined(X360)
             fprintf(f, "antialiasing %d\nshadows %d\n", XenosVideo::antialiasing(), XenosVideo::realShadows() ? 1 : 0);
@@ -298,8 +284,8 @@ namespace WiiFrontEnd
                     if(lower(drivers[i]) == lower(driver))
                         c.driver = static_cast<int>(i);
                 c.level = std::min(std::max(v[0], 0), 3);
-                c.opponents = std::min(std::max(v[1], 3), 11);
-                c.laps = std::min(std::max(v[2], 1), 10);
+                c.opponents = std::min(std::max(v[1], 3), 15);
+                c.laps = std::min(std::max(v[2], 1), 50);
                 c.gears = v[3] ? 1 : 0;
                 c.units = v[4] ? 1 : 0;
                 // Not in files from before there were championships.
@@ -347,7 +333,7 @@ namespace WiiFrontEnd
             {
                 r.on = gs.getChampionship().read(f) && r.level >= 0 && r.level <= 3 &&
                     gs.getChampionship().getCurrentTrack() < Championship::getTracksCount(static_cast<AIStrength>(r.level));
-                r.opponents = std::min(std::max(r.opponents, 3), 11);
+                r.opponents = std::min(std::max(r.opponents, 3), 15);
                 r.driver = driver;
                 sRunning = r;
             }
@@ -364,23 +350,8 @@ namespace WiiFrontEnd
 
         // ---- race display ----
 
-        struct Dash
-        {
-            Image* dash;
-            Image* strip;
-            Image* tacho;
-            Image* digits;
-            Image* lights[3][3];
-            Image* playerIcon;
-            std::vector<Image*> icons;
-            Ogre::Vector4 tachoRegion, digitRegion, digitPlace[3];
-            float needleX, needleY, needleLength, needleOffset, needleTop, needleBottom, needleZero, needleTen;
-            float needleU0, needleV0, needleU1, needleV1;
-            struct Lamp { Ogre::Vector4 place, region; float rpm; };
-            std::vector<Lamp> lamps;
-            bool pairLamps;
-        };
-        Dash sDash;
+        // The first game's race display: all of it is in one picture of 256 x 256.
+        Image* sDisplay = NULL;
         bool sDashReady = false;
         std::string sMessage;
         float sMessageLeft = 0.0f;
@@ -390,101 +361,48 @@ namespace WiiFrontEnd
         Ogre::Vector3 sLastVelocity;
         int sHitWait = 0;
 
-        const float kTachoW = 640.0f / 5.73f, kTachoH = 480.0f / 4.73f;
-        const float kDashH = kTachoH / 1.7f, kDashY = 480.0f - kDashH;
-        const float kStripH = kDashH / 1.8f;
-
-        void regionPart(const Image* image, const Ogre::Vector4& place, const Ogre::Vector4& region)
+        void loadDash(const GameState&)
         {
-            part(image, place.x, place.y, place.z - place.x, place.w - place.y,
-                region.x / 255.0f, region.y / 255.0f, region.z / 255.0f, region.w / 255.0f);
-        }
-
-        std::string texName(std::string file, const char* suffix)
-        {
-            file = lower(file);
-            return file.substr(0, file.find_last_of('.')) + suffix;
-        }
-
-        void loadDash(const GameState& gs)
-        {
-            const std::string driver = gs.getPlayerCar().getCharacterName();
-            const std::string section = driver + " dash parameters";
-            const STRRacecrud& crud = gs.getSTRRacecrud();
-
-            sDash = Dash();
-            sDash.dash = load("misc/dashes/" + lower(crud.getValue(section, "dash file", "max_dash.tga")));
-            sDash.strip = load("misc/dashes/" + texName(gs.getSTRPowerslide().getValue(driver + " parameters", "dash texture", "max.tex"), "_m_3.tex"));
-            sDash.tacho = load("misc/tachos/" + texName(crud.getValue(section, "tacho file 1", "frantic_1024x768.tex"), "_m_1.tex"));
-            sDash.digits = load("misc/font_set_1_m_1.tex", Mask);
-            const char* const stage[3] = {"ready", "set", "go"};
-            const char* const side[3] = {"left", "centre", "right"};
-            for(int s = 0; s < 3; ++s)
-                for(int i = 0; i < 3; ++i)
-                    sDash.lights[s][i] = load(std::string("misc/startlights/") + (s == 1 && i == 1 ? "ready" : stage[s]) + "_" + side[i] + "_m_2.tex");
-
-            sDash.tachoRegion = crud.getArray4Value(section, "tacho texture region 1");
-            sDash.digitRegion = crud.getArray4Value(section, "speed digit texture 1");
-            sDash.digitPlace[0] = crud.getArray4Value(section, "speed digit units 1");
-            sDash.digitPlace[1] = crud.getArray4Value(section, "speed digit tens 1");
-            sDash.digitPlace[2] = crud.getArray4Value(section, "speed digit hundreds 1");
-            sDash.needleX = crud.getFloatValue(section, "needle centre 1 x");
-            sDash.needleY = crud.getFloatValue(section, "needle centre 1 y");
-            sDash.needleLength = crud.getFloatValue(section, "needle size 1");
-            sDash.needleOffset = crud.getFloatValue(section, "needle offset 1");
-            sDash.needleTop = crud.getFloatValue(section, "needle width top 1");
-            sDash.needleBottom = crud.getFloatValue(section, "needle width bottom 1");
-            sDash.needleZero = crud.getFloatValue(section, "revs zero angle") - 90.0f;
-            sDash.needleTen = sDash.needleZero + crud.getFloatValue(section, "revs 10k delta angle");
-            const std::vector<std::string> needle = crud.getArrayValue(section, "needle texture region 1");
-            if(needle.size() >= 8)
-            {
-                sDash.needleU0 = atof(needle[0].c_str()) / 255.0f;
-                sDash.needleV0 = atof(needle[1].c_str()) / 255.0f;
-                sDash.needleU1 = atof(needle[6].c_str()) / 255.0f;
-                sDash.needleV1 = atof(needle[7].c_str()) / 255.0f;
-            }
-            const int lamps = crud.getIntValue(section, "num tacho lights");
-            sDash.pairLamps = crud.getIntValue(section, "pickup hack") != 0;
-            for(int i = 0; i < lamps + (sDash.pairLamps ? 1 : 0) && i < 8; ++i)
-            {
-                Dash::Lamp lamp;
-                lamp.place = crud.getArray4Value(section, "tacho 1 lights screen " + number(i));
-                lamp.region = crud.getArray4Value(section, "tacho 1 lights " + number(i));
-                lamp.rpm = i < lamps ? crud.getFloatValue(section, "tacho rev range " + number(i)) : 1e9f;
-                sDash.lamps.push_back(lamp);
-            }
-
-            sDash.playerIcon = load("gameshell/" + driverIcon(gs, driver), BlackKey);
-            for(size_t q = 0; q < gs.getRivalCount(); ++q)
-                sDash.icons.push_back(gs.getRival(q) ? load("gameshell/" + driverIcon(gs, gs.getRival(q)->getCharacterName()), BlackKey) : NULL);
-            for(int i = 1; i <= 4; ++i)
-                load("misc/" + number(i) + "_m_1.tex");
+            sDisplay = load("deii/race_info_m_1.tex");
             sDashReady = true;
         }
 
-        // The dashboard's own digits: 0-5 on the first row, 6-9 and / on the second, - : R N on the third.
-        void dashDigits(float x, float y, float w, float h, const std::string& text)
+        const float kZoom = 1.5f;// dots on the screen for one in the picture
+
+        void displayPart(float x, float y, float u, float v, float w, float h, float zoom = kZoom)
         {
-            const char* const order = "0123456789/ -:RN";
-            for(size_t i = 0; i < text.size(); ++i, x += w)
-            {
-                const char* at = strchr(order, text[i]);
-                if(!at || text[i] == ' ')
-                    continue;
-                int n = static_cast<int>(at - order);
-                int row = 0;
-                if(n >= 12) { row = 2; n -= 12; }
-                else if(n >= 6) { row = 1; n -= 6; }
-                part(sDash.digits, x, y, w, h, n * 37.0f / 255.0f, row * 0.2385f, (n + 1) * 37.0f / 255.0f, row * 0.2385f + 0.237f);
-            }
+            part(sDisplay, x, y, w * zoom, h * zoom, u / 256.0f, v / 256.0f, (u + w) / 256.0f, (v + h) / 256.0f);
         }
 
-        void dashCar(Image* icon, float x)
+        const float kCellW = 17.0f, kCellH = 11.0f;
+
+        // Every number from 00 to 99 is a piece of its own.
+        void cell(float x, float y, unsigned int n)
         {
-            const float w = 640.0f / 18.0f, h = kDashH / 4.0f;
-            // Icons face left in the file.
-            part(icon, x, kDashY + kStripH * 0.12f, w, h, 1.0f, 0.0f, 0.0f, 1.0f);
+            n %= 100u;
+            rect(x, y, kCellW * kZoom, kCellH * kZoom, 0x0C0D18FF);
+            displayPart(x, y, 2.0f + (n % 10u) * 19.0f, 2.0f + (n / 10u) * 13.0f, kCellW, kCellH);
+        }
+
+        // The words stand on their ends in the picture, and read upwards.
+        void word(float x, float y, float u, float v, float w, float h)
+        {
+            const float right = x + h * kZoom, bottom = y + w * kZoom;
+            const float xy[8] = {x, y, right, y, right, bottom, x, bottom};
+            const float a = u / 256.0f, b = v / 256.0f, c = (u + w) / 256.0f, d = (v + h) / 256.0f;
+            const float uv[8] = {a, d, a, b, c, b, c, d};
+            quad(sDisplay, xy, uv);
+        }
+
+        void drawTime(float x, float y, float seconds)
+        {
+            const unsigned int hundredths = static_cast<unsigned int>(std::max(seconds, 0.0f) * 100.0f);
+            const float step = kCellW * kZoom + 5.0f;
+            cell(x, y, hundredths / 6000u);
+            cell(x + step, y, hundredths / 100u % 60u);
+            cell(x + step * 2.0f, y, hundredths % 100u);
+            for(int i = 1; i < 3; ++i)
+                text(Big, x + step * i - 2.5f, y - 1.0f, 15, ":", 0x0C0D18FF, Center);
         }
 
         void drawDash(const GameState& gs, int position, int cars)
@@ -493,100 +411,54 @@ namespace WiiFrontEnd
             const PhysicsVehicle* vehicle = player.getPhysicsVehicle();
             if(!sDashReady || !vehicle)
                 return;
+            const u32 yellow = 0xFFB400FF;
+            const bool trial = sMode == ModeRaceTimetrial;
+            const LapUtils& lapTimes = player.getLapUtils();
+            const size_t laps = gs.getLapsCount(), onLap = std::max<size_t>(lapTimes.getCurrentLap(), 1);
 
-            // Strip showing how far ahead and behind the others are.
-            part(sDash.strip, 0, kDashY, 640, kStripH, 0, 0, 1, 1);
-            for(int i = 0; i < 10; ++i)
-                part(sDash.strip, i * 64.0f, kDashY, 64, kStripH, 0, 0, 1, 1);
-            const float here = 640.0f / 3.0f + 640.0f / 18.0f;
-            const float playerAt = player.getLapUtils().getCurrentLap() + player.getLapUtils().getLapPosition();
-            for(size_t q = 0; q < sDash.icons.size(); ++q)
+            // The place, large, as on the original's plates.
+            if(!trial)
             {
-                const PSControllableCar* const car = gs.getRival(q);
-                if(!car)
-                    continue;
-                const float ahead = car->getCurrentLap() + car->getLapPosition() - playerAt;
-                if(ahead > -1.0f && ahead < 1.0f)
-                    dashCar(sDash.icons[q], here + here * ahead);
-            }
-            dashCar(sDash.playerIcon, here);
-
-            image(sDash.dash, 0, kDashY, 640, kDashH);
-            regionPart(sDash.tacho, Ogre::Vector4(640.0f - kTachoW, 480.0f - kTachoH, 640.0f, 480.0f), sDash.tachoRegion);
-
-            const float rpm = vehicle->getCarEngine().getEngineRPM();
-            int lit = -1;
-            for(size_t i = 0; i < sDash.lamps.size(); ++i)
-                if(rpm > sDash.lamps[i].rpm)
-                    lit = static_cast<int>(i);
-            if(lit >= 0)
-            {
-                regionPart(sDash.tacho, sDash.lamps[lit].place, sDash.lamps[lit].region);
-                if(sDash.pairLamps && lit + 1 < static_cast<int>(sDash.lamps.size()))
-                    regionPart(sDash.tacho, sDash.lamps[lit + 1].place, sDash.lamps[lit + 1].region);
+                const int place = std::min(std::max(position, 1), 16) - 1;
+                rect(kLeft - 2, kTop - 2, 128 + 4, 44 + 4, yellow);
+                displayPart(kLeft, kTop, (place % 4) * 64.0f + 1.0f, 167.0f + (place / 4) * 22.0f + 1.0f, 62.0f, 20.0f, 128.0f / 62.0f);
+                text(Small, kLeft + 126, kTop + 50, 12, "OF " + number(cars), kWhite, Right);
             }
 
-            // Digits lie on their side in the texture.
+            // Laps, this lap, the last lap and the gear.
+            const float w = 156.0f, x = kRight - w, line = kCellH * kZoom + 5.0f;
+            float y = kTop;
+            rect(x - 5, y - 5, w + 10, line * 4 + 5, yellow);
+            const float at = kRight - (kCellW * kZoom + 5.0f) * 3.0f + 5.0f;
+            word(x, y + 3, 231, 105, 7, 21);// LAPS
+            cell(at, y, static_cast<unsigned int>(trial ? onLap : std::min(onLap, laps)));
+            if(!trial)
+            {
+                text(Big, at + kCellW * kZoom + 15.0f, y - 1, 15, "/", 0x0C0D18FF, Center);
+                cell(kRight - kCellW * kZoom, y, static_cast<unsigned int>(laps));
+            }
+            y += line;
+            word(x, y + 3, 250, 94, 6, 20);// TIME
+            const bool finished = gs.getRaceFinished();
+            drawTime(at, y, !gs.getRaceStarted() ? 0.0f : finished ? lapTimes.getLastLapTime() : lapTimes.getLapTime());
+            y += line;
+            word(x, y + 3, 221, 125, 7, 38);// LAST LAP
+            drawTime(at, y, lapTimes.getCurrentLap() > 1 ? lapTimes.getLastLapTime() : 0.0f);
+            y += line;
+            word(x, y + 3, 250, 73, 6, 17);// GEAR
+            const int gear = std::min(std::max(vehicle->getCarEngine().getCurrentGear(), -1), 4);
+            displayPart(at, y, 231.0f, 2.0f + (gear + 2) * 13.0f, kCellW, kCellH);
+
+            // Not in the original outside of the car: how fast, and how hard the engine works.
             float speed = fabsf(player.getAlignedVelocitySpeedometer());
             if(!gs.isKMPh())
                 speed /= 1.8f;
-            const int shown = std::min(static_cast<int>(speed), 999);
-            const int digit[3] = {shown % 10, shown / 10 % 10, shown / 100};
-            for(int i = 0; i < 3; ++i)
-            {
-                if((i == 1 && shown < 10) || (i == 2 && shown < 100))
-                    break;
-                const Ogre::Vector4& p = sDash.digitPlace[i];
-                const Ogre::Vector4& r = sDash.digitRegion;
-                const float v0 = (r.y + r.w * digit[i]) / 255.0f, v1 = (r.y + r.w * (digit[i] + 1)) / 255.0f;
-                const float top = r.x / 255.0f, bottom = r.z / 255.0f;
-                const float xy[8] = {p.x, p.y, p.z, p.y, p.z, p.w, p.x, p.w};
-                const float uv[8] = {top, v0, top, v1, bottom, v1, bottom, v0};
-                quad(sDash.tacho, xy, uv);
-            }
-
-            {
-                const float t = std::min(std::max((rpm - 1000.0f) / 9000.0f, 0.0f), 1.05f);
-                const float angle = (sDash.needleZero + (sDash.needleTen - sDash.needleZero) * t) * 3.14159265f / 180.0f;
-                const float c = cosf(angle), s = sinf(angle);
-                const float y0 = sDash.needleOffset, y1 = sDash.needleOffset + sDash.needleLength;
-                const float local[8] = {-sDash.needleTop / 2, y1, sDash.needleTop / 2, y1, sDash.needleBottom / 2, y0, -sDash.needleBottom / 2, y0};
-                float xy[8];
-                for(int i = 0; i < 4; ++i)
-                {
-                    xy[i * 2] = sDash.needleX + local[i * 2] * c - local[i * 2 + 1] * s;
-                    xy[i * 2 + 1] = sDash.needleY - (local[i * 2] * s + local[i * 2 + 1] * c);
-                }
-                const float uv[8] = {sDash.needleU0, sDash.needleV0, sDash.needleU1, sDash.needleV0,
-                                     sDash.needleU1, sDash.needleV1, sDash.needleU0, sDash.needleV1};
-                quad(sDash.tacho, xy, uv);
-            }
-
-            // Readouts beside the flag, lap, stopwatch and gear symbols.
-            const float w = kTachoW * 0.14f, h = kTachoH * 0.25f, y = kDashY + h * 1.1f;
-            const float sw = w * 0.8f, sh = h * 0.8f, sy = y + h - sh - 1.0f;
-            const std::string pos = number(std::max(position, 1));
-            const bool trial = sMode == ModeRaceTimetrial;
-            if(!trial)
-            {
-                dashDigits(56, y, w, h, pos);
-                dashDigits(56 + w * pos.size(), sy, sw, sh, "/" + number(cars));
-            }
-            const size_t laps = gs.getLapsCount();
-            const size_t onLap = std::max<size_t>(player.getLapUtils().getCurrentLap(), 1);
-            const std::string lap = number(trial ? onLap : std::min(onLap, laps));
-            dashDigits(192, y, w, h, lap);
-            if(!trial)
-                dashDigits(192 + w * lap.size(), sy, sw, sh, "/" + number(laps));
-            const LapUtils& lapTimes = player.getLapUtils();
-            const bool justFinished = lapTimes.getCurrentLap() > 1 && lapTimes.getLapTime() < 3.0f;
-            const float time = !gs.getRaceStarted() ? 0.0f : justFinished || gs.getRaceFinished() ? lapTimes.getLastLapTime() : lapTimes.getLapTime();
-            const unsigned int hundredths = static_cast<unsigned int>(time * 100.0f);
-            char text[16];
-            snprintf(text, sizeof(text), "%u:%02u:%02u", std::min(hundredths / 6000, 9u), hundredths / 100 % 60, hundredths % 100);
-            dashDigits(327, y, w * 0.98f, h, text);
-            const int gear = vehicle->getCarEngine().getCurrentGear();
-            dashDigits(495, y, w, h, gear < 0 ? "R" : gear == 0 ? "N" : number(gear));
+            const float baseY = 452.0f;
+            text(Big, kRight - 44, baseY - 32, 30, number(static_cast<size_t>(speed)), kWhite, Right);
+            text(Small, kRight, baseY - 18, 13, gs.isKMPh() ? "KM/H" : "MPH", yellow, Right);
+            const float rpm = std::min(std::max(vehicle->getCarEngine().getEngineRPM() / 8000.0f, 0.0f), 1.0f);
+            rect(kRight - 122, baseY + 2, 122, 7, 0x0C0D18C0);
+            rect(kRight - 121, baseY + 3, 120 * rpm, 5, rpm > 0.88f ? kRed : yellow);
         }
 
         void drawTrialTimes(const GameState& gs)
@@ -601,21 +473,20 @@ namespace WiiFrontEnd
         void drawStartLights(GameState& gs)
         {
             const float t = gs.getBeforeStartTimerTime() / 1000.0f;
-            const int stage = t < 0.2f ? 0 : t < 4.2f ? 1 : t < 6.2f ? 2 : t < 7.7f ? 3 : 4;
+            const int stage = t < 0.2f ? 0 : t < 2.2f ? 1 : t < 4.2f ? 2 : t < 6.2f ? 3 : t < 7.7f ? 4 : 5;
             if(stage != sLightStage && !gs.isGamePaused())
             {
                 sLightStage = stage;
-                if(stage >= 1 && stage <= 3)
-                    WiiSound::play(stage == 1 ? WiiSound::Ready : stage == 2 ? WiiSound::Set : WiiSound::Go);
+                if(stage >= 1 && stage <= 4)
+                    WiiSound::play(static_cast<WiiSound::Effect>(WiiSound::Three + stage - 1));
             }
-            if(stage < 1 || stage > 3)
+            if(stage < 1 || stage > 4)
                 return;
-            // 184 wide in the original, a little larger here to read on a TV.
-            const float s = 0.75f, x = 320.0f - 184.0f * s;
-            Image* const* l = sDash.lights[stage - 1];
-            part(l[0], x, 0, 120 * s, 128 * s, 16 / 255.0f, 0, 1, 1);
-            part(l[1], x + 120 * s, 0, 128 * s, 128 * s, 0.002f, 0, 1, 1);
-            part(l[2], x + 248 * s, 0, 120 * s, 128 * s, 1 / 255.0f, 0, 240 / 255.0f, 1);
+            // Three, two, one and go, as the announcer counts.
+            static const char* const kCounts[] = {"3", "2", "1", "GO"};
+            const char* const count = kCounts[stage - 1];
+            text(Big, 323, 113, 74, count, 0x000000A0, Center);
+            text(Big, 320, 110, 74, count, stage == 4 ? 0x38D040FF : 0xFFB400FF, Center);
         }
 
         bool drawPause(GameState& gs, const WiiInput::Controls& c)
@@ -634,14 +505,15 @@ namespace WiiFrontEnd
             const int kind = sMode == ModeRaceTimetrial ? 1 : sMode == ModeRaceChampionship ? 2 : sMode == ModeRaceMulti ? 3 : 0;
             const char* const* rows = allRows[kind];
             rect(0, 0, 640, 480, 0x00000080);
-            image(load("misc/paused_bg.tga"), 215, 78, 210, 250);
-            text(Big, 320, 96, 26, kind == 3 ? "RACE ON" : "PAUSED", 0x1A1208FF, Center);
+            rect(213, 76, 214, 254, 0xFFB400FF);
+            rect(216, 79, 208, 248, 0x15161FFF);
+            text(Big, 320, 96, 26, kind == 3 ? "RACE ON" : "PAUSED", 0xFFB400FF, Center);
             for(int i = 0; i < 4; ++i)
             {
                 const float y = 146 + i * 42.0f;
                 if(i == sPauseRow)
-                    rect(231, y - 8, 178, 36, 0x1A1208FF);
-                text(Big, 320, y, 19, rows[i], i == sPauseRow ? kOrange : 0x3A2A10FF, Center);
+                    rect(222, y - 8, 196, 36, 0xFFB400FF);
+                text(Big, 320, y, 19, rows[i], i == sPauseRow ? 0x15161FFF : kWhite, Center);
             }
             if(c.up || c.down)
             {
@@ -755,7 +627,13 @@ namespace WiiFrontEnd
             }
         }
 
-        void background() { image(load("gameshell/bg.bmp"), 0, 0, 640, 480); }
+        void background()
+        {
+            // The loading picture, dark enough to read on.
+            Image* back = load("misc/loading/background.tga");
+            image(back, 0, 0, 640, 480, 0x5A5A5AFF);
+            rect(0, 0, 640, 480, 0x0C0D18A0);
+        }
 
         // ---- menus ----
 
@@ -804,10 +682,7 @@ namespace WiiFrontEnd
                 rect(kLeft - 4, y - 5, kRight - kLeft + 8, 25, kRowBack);
         }
 
-        void smallCar(const GameState& gs, const std::string& driver, float x, float y)
-        {
-            image(load("gameshell/" + driverIcon(gs, driver), BlackKey), x, y - 2, 52, 18);
-        }
+        void smallCar(const GameState&, const std::string&, float, float) {}
 
         // The best lap table of a track. ownLap marks the row that was just driven.
         void drawRecords(const GameState& gs, const std::string& track, float ownLap)
@@ -833,7 +708,7 @@ namespace WiiFrontEnd
             }
             const float hot = gs.getSTRRacetimes().getFloatValue("emergent gun times", track);
             if(hot > 0.0f)
-                text(Small, kRight, 390, 15, "RATBAG'S HOT TIME  " + clock(hot), kDim, Right);
+                text(Small, kRight, 390, 15, "RECORD  " + clock(hot), kDim, Right);
         }
 
         void recordsScreen(const GameState& gs)
@@ -846,7 +721,7 @@ namespace WiiFrontEnd
                 const int by = in.right || in.down ? 1 : in.left || in.up ? -1 : 0;
                 if(by)
                 {
-                    do track = cycle(track, by, 0, kTrackCount - 1); while(!timed(track));
+                    track = cycle(track, by, 0, static_cast<int>(trackCount()) - 1);
                     WiiSound::play(WiiSound::MenuMove);
                 }
                 if(in.accept || in.back || in.pause)
@@ -857,7 +732,7 @@ namespace WiiFrontEnd
                 beginScreen();
                 background();
                 title("BEST LAPS", trackTitle(gs, track));
-                drawRecords(gs, kTracks[track].name, 0.0f);
+                drawRecords(gs, trackName(track), 0.0f);
                 text(Small, kLeft, 390, 15, "LEFT/RIGHT: OTHER TRACKS", kDim);
                 buttons(list("BACK"), 0);
                 endScreen();
@@ -877,17 +752,7 @@ namespace WiiFrontEnd
         // The original's icons in the black squares, at its positions. Each picture holds four 83 line
         // states: normal, pointed at, chosen, not available. The first shows the mode, as in the original.
         enum Icon { IconMode, IconTrack, IconDriver, IconOptions, IconRace, IconExit, IconCount };
-        void iconBar(const char* mode, Icon lit, unsigned int greyed)
-        {
-            static const struct { const char* file; float x, w; } kIcons[IconCount] = {
-                {NULL, 1, 108}, {"track", 116, 94}, {"truck", 212, 106}, {"option", 335, 74}, {"race", 435, 81}, {"exit", 542, 66}};
-            for(int i = 0; i < IconCount; ++i)
-            {
-                const int state = i == lit ? 2 : (greyed & (1u << i)) ? 3 : 0;
-                part(load(std::string("gameshell/") + (i == IconMode ? mode : kIcons[i].file) + ".bmp", BlackKey),
-                    kIcons[i].x, 392, kIcons[i].w, 83, 0, state * 0.25f, 1, (state + 1) * 0.25f);
-            }
-        }
+        void iconBar(const char*, Icon, unsigned int) {}
 
         void hint(const std::string& value)
         {
@@ -924,7 +789,7 @@ namespace WiiFrontEnd
                 }
                 beginScreen();
                 background();
-                text(Big, 320, 38, 40, "POWERSLIDE", kWhite, Center);
+                text(Big, 320, 38, 40, "DIRT TRACK RACING", kWhite, Center);
                 text(Small, 320, 84, 14, VERSION, kDim, Center);
                 for(int i = 0; i < MainCount; ++i)
                 {
@@ -955,7 +820,7 @@ namespace WiiFrontEnd
                 exit(0);
             beginScreen();
             rect(0, 0, 640, 96, 0x7A2C00FF);
-            text(Big, 48, 40, 32, "POWERSLIDE", kWhite);
+            text(Big, 48, 40, 32, "DIRT TRACK RACING", kWhite);
             text(Big, 48, 128, 22, title, kOrange);
             for(size_t i = 0; i < lines.size(); ++i)
                 text(Small, 48, 178 + i * 26.0f, 15, lines[i], kWhite);
@@ -970,12 +835,12 @@ namespace WiiFrontEnd
         const std::string missing = WiiFiles::missing();
         if(!missing.empty())
         {
-            lines.push_back("This needs the files of the PC game Powerslide.");
+            lines.push_back("This needs the files of the PC game Dirt Track Racing.");
             lines.push_back(WHERE_1);
             lines.push_back("");
             lines.push_back("    data.pf");
+            lines.push_back("    min.pf");
             lines.push_back("    store.pf");
-            lines.push_back("    gameshell.pf");
             stopScreen(upper(missing) + " NOT FOUND", lines);
         }
         const std::string track = gs.getTrackName();
@@ -1026,8 +891,6 @@ namespace WiiFrontEnd
             Choice& c = sChoice;
             const bool champion = mode == ModeRaceChampionship, trial = mode == ModeRaceTimetrial;
             const int reached = std::min(static_cast<int>(gs.getPlayerData().level), 3);
-            if(trial && !timed(c.track))
-                c.track = 0;
 
             std::vector<Row> rows;
             if(champion && sRunning.on)
@@ -1092,11 +955,11 @@ namespace WiiFrontEnd
                 {
                     switch(at)
                     {
-                    case RowTrack: do c.track = cycle(c.track, by, 0, kTrackCount - 1); while(trial && !timed(c.track)); break;
+                    case RowTrack: c.track = cycle(c.track, by, 0, static_cast<int>(trackCount()) - 1); break;
                     case RowDriver: driverChoice = cycle(driverChoice, by, 0, static_cast<int>(drivers.size()) - 1); break;
                     case RowLevel: levelChoice = cycle(levelChoice, by, 0, 3); break;
-                    case RowOpponents: c.opponents = cycle(c.opponents, by, 3, 11); break;
-                    case RowLaps: c.laps = cycle(c.laps, by, 1, 10); break;
+                    case RowOpponents: c.opponents = cycle(c.opponents, by, 3, 15); break;
+                    case RowLaps: c.laps = cycle(c.laps, by, 1, 50); break;
                     case RowGears: c.gears = !c.gears; break;
                     case RowUnits: c.units = !c.units; break;
 #if defined(X360)
@@ -1128,10 +991,10 @@ namespace WiiFrontEnd
                 }
 
                 const Row here = rows[row];
-                const bool race = kTracks[c.track].race;
+                const bool race = true;
                 beginScreen();
                 background();
-                title("POWERSLIDE", name);
+                title("DIRT TRACK RACING", name);
 
                 Image* picture = NULL;
                 if(here == RowDriver)
@@ -1151,7 +1014,7 @@ namespace WiiFrontEnd
                     const int level = here == RowContinue ? sRunning.level : levelChoice;
                     const std::vector<std::string> tracks = championshipTracks(gs, level);
                     rect(kLeft, 70, 268, 252, kDark);
-                    image(load("gameshell/lcup.bmp"), kLeft + 2, 72, 264, 248, level > reached ? 0x606060FF : 0xE0E0E0FF);
+                    image(load("shell/textures/cup_m_1.tex"), kLeft + 2, 72, 264, 248, level > reached ? 0x606060FF : 0xE0E0E0FF);
                     text(Big, kLeft + 14, 86, 20, kLevels[level], kWhite);
                     if(level > reached)
                         text(Big, kLeft + 254, 86, 20, "LOCKED", kRed, Right);
@@ -1173,12 +1036,17 @@ namespace WiiFrontEnd
                 else
                 {
                     rect(kLeft, 70, 268, 192, kDark);
-                    image(load("gameshell/track" + number(kTracks[c.track].picture) + ".bmp"), kLeft + 2, 72, 264, 188);
+                    {
+                        // Two halves of one picture.
+                        const std::string at = "tracks/" + trackName(c.track) + "/preview/preview";
+                        image(load(at + "a_m_2.tex"), kLeft + 2, 72, 132, 188);
+                        image(load(at + "b_m_2.tex"), kLeft + 134, 72, 132, 188);
+                    }
                     text(Big, kLeft, 276, 22, trackTitle(gs, c.track), kWhite);
-                    if(timed(c.track))
-                        text(Small, kLeft, 304, 15, "BEST LAP  " + clock(recordTime(gs, kTracks[c.track].name)), kDim);
+                    if(true)
+                        text(Small, kLeft, 304, 15, "BEST LAP  " + clock(recordTime(gs, trackName(c.track))), kDim);
                     if(!race && !trial)
-                        text(Small, kLeft, timed(c.track) ? 350 : 304, 15, "FREE DRIVING, NO OPPONENTS", kDim);
+                        text(Small, kLeft, 350, 15, "FREE DRIVING, NO OPPONENTS", kDim);
                     fitText(Small, kLeft, 327, 15, 268, driverTitle(driver) + "  -  " + carTitle(gs, driver), kDim);
                 }
                 if(picture && picture != lastPicture)
@@ -1253,7 +1121,7 @@ namespace WiiFrontEnd
                 }
             }
 
-            const bool resume = rows[row] == RowContinue, race = kTracks[c.track].race;
+            const bool resume = rows[row] == RowContinue, race = true;
             gs.setTransmissionType(c.gears ? trAuto : trManual);
             gs.setKMPh(c.units != 0);
             gs.setAICount(resume ? sRunning.opponents : c.opponents);
@@ -1261,7 +1129,7 @@ namespace WiiFrontEnd
             if(champion)
             {
                 // The switcher picks the track, from the number of races done.
-                gs.setRaceParameters(kTracks[c.track].name, static_cast<AIStrength>(resume ? sRunning.level : c.champLevel));
+                gs.setRaceParameters(trackName(c.track), static_cast<AIStrength>(resume ? sRunning.level : c.champLevel));
                 if(!resume)
                 {
                     gs.getChampionship().init();
@@ -1271,7 +1139,7 @@ namespace WiiFrontEnd
             else
             {
                 // A trial always has the handling and the speedway of the first level, so that times compare.
-                gs.setRaceParameters(kTracks[c.track].name, static_cast<AIStrength>(race && !trial ? c.level : 0), c.laps);
+                gs.setRaceParameters(trackName(c.track), static_cast<AIStrength>(race && !trial ? c.level : 0), c.laps);
                 gs.setAICountInRace(race && !trial ? c.opponents : 0);
                 checkFiles(gs);
             }
@@ -1292,7 +1160,7 @@ namespace WiiFrontEnd
 
         std::vector<std::string> drivers = gs.getSTRPowerslide().getArrayValue("", "available characters");
         if(drivers.empty())
-            drivers.push_back("frantic");
+            drivers.push_back(DirtData::anySkin());
 
 #if defined(POWERSLIDE_ONLINE)
         static std::vector<std::string> sAllDrivers;
@@ -1387,7 +1255,6 @@ namespace WiiFrontEnd
     {
         freeImages();
         loadDash(gs);
-        load("misc/paused_bg.tga");
         sAction = Nothing;
         sMessage.clear();
         sPauseRow = 0;
@@ -1653,7 +1520,7 @@ namespace WiiFrontEnd
         while(!pick(readControls(), choice, options.size()))
         {
             beginScreen();
-            image(load(won ? "gameshell/endchamp.bmp" : "gameshell/fail.bmp"), 0, 0, 640, 480);
+            background();
             const float top = 404.0f - rows.size() * 25.0f;
             rect(0, top - 10, 640, rows.size() * 25.0f + 14, kDark);
             for(size_t i = 0; i < rows.size(); ++i)

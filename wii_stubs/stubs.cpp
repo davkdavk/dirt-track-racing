@@ -17,7 +17,7 @@
 #include "OGRE/WiiGXRenderer.h"
 #include "PFLoader.h"
 
-#define PF_DIR "sd:/apps/powerslide"
+#define PF_DIR "sd:/apps/dirttrack"
 #define WII_BUILD_TAG "2026-12-27-car"
 #define MAX_FILENAME 256
 
@@ -38,7 +38,7 @@ static void WiiDebugLog(const char* fmt, ...)
 
     SYS_Report("%s", buffer);
 
-    FILE* logFile = fopen("sd:/powerslide/debug.log", "a");
+    FILE* logFile = fopen("sd:/dirttrack/debug.log", "a");
     if(!logFile)
         logFile = fopen("sd:/debug.log", "a");
     if(!logFile)
@@ -127,7 +127,7 @@ int main() {
     printf("\n");
     
     printf("Initializing libfat...\n");
-    remove("sd:/powerslide/debug.log");
+    remove("sd:/dirttrack/debug.log");
     remove("sd:/debug.log");
     WiiDebugLog("[DBG] debug log start\n");
     WiiDebugLog("[DBG] build=%s pf_dir=%s\n", WII_BUILD_TAG, PF_DIR);

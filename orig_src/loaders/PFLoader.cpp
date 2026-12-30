@@ -136,9 +136,6 @@ namespace
         for(size_t i = 0; i < ext.size(); ++i)
             ext[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(ext[i])));
 
-        if(ext == ".tga" || ext == ".bmp")
-            return path.substr(0, path.size() - 4) + ".tpl";
-
         return path;
     }
 
@@ -161,7 +158,7 @@ namespace
     {
         const std::string internalPath = normalizeInternalPath(relativeDir, file);
         std::string mappedPath = mapTextureExtensionToTPL(internalPath);
-        const std::string fullPath = "sd:/powerslide/wii_data/" + mappedPath;
+        const std::string fullPath = "sd:/dirttrack/wii_data/" + mappedPath;
 
 #if defined(WII) || defined(__wii__)
         WiiTraceLog("[WII_DATA] open '%s'\n", fullPath.c_str());
@@ -495,7 +492,7 @@ bool PFLoader::init(const std::string& file, const std::string& dataDir)
 #if defined(WII_NATIVE_ASSET_PIPELINE)
     fileSystem.clear();
     fileSystem.push_back(PF::PackedFileItem(".", 1, 0));
-    WiiTraceLog("[WII_DATA] PF init bypass '%s' -> loose files in sd:/powerslide/wii_data\n", mFileName.c_str());
+    WiiTraceLog("[WII_DATA] PF init bypass '%s' -> loose files in sd:/dirttrack/wii_data\n", mFileName.c_str());
     return true;
 #endif
 #endif
@@ -531,11 +528,11 @@ bool PFLoader::init(const std::string& file, const std::string& dataDir)
 
 #if defined(WII) || defined(__wii__)
         pushCandidate("sd:/" + mFileName);
-        pushCandidate("sd:/powerslide/" + mFileName);
+        pushCandidate("sd:/dirttrack/" + mFileName);
         pushCandidate("sd:/Powerslide/" + mFileName);
-        pushCandidate("sd:/apps/powerslide/" + mFileName);
+        pushCandidate("sd:/apps/dirttrack/" + mFileName);
         pushCandidate("sd:/apps/Powerslide/" + mFileName);
-        pushCandidate("sd:/apps/powerslide-remake/" + mFileName);
+        pushCandidate("sd:/apps/dirttrack-remake/" + mFileName);
         pushCandidate("sd:/apps/PowerslideRemake/" + mFileName);
 
         WiiTraceLog("[PF] init begin file='%s' dataDir='%s' candidates=%u\n",

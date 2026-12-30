@@ -13,7 +13,7 @@ namespace WiiSound
         std::vector<float> pitch, volume;
     };
 
-    enum Effect { Ready, Set, Go, Crash, BigCrash, MenuMove, MenuPick, EffectCount };
+    enum Effect { Three, Two, One, Go, Crash, BigCrash, MenuMove, MenuPick, EffectCount };
 
     // One car, as heard from the player's seat.
     struct Car
