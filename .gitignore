@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+
+wii_build/
+*.dol
+*.elf
+*.map
+
+.DS_Store
+Thumbs.db
+
+*.deb
+x360/x360_build/

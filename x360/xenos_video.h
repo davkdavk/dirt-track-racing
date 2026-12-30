@@ -1,0 +1,31 @@
+// The Xbox 360's side of WiiGX::Renderer: opening the display and showing frames.
+#pragma once
+#include <gccore.h>
+namespace XenosVideo
+{
+    // The screen the Wii's coordinates are given in: the picture's own size.
+    bool open();
+    int width();
+    int height();
+    void show(u8 r, u8 g, u8 b);// the frame drawn so far; the colour is what the next one is cleared to
+    u32 retraces();
+    u64 waited();// microseconds spent waiting for the TV and the GPU since the last call
+    int antialiasing();// 0 none, 1 two samples, 2 four
+    void setAntialiasing(int level);
+    // Cars' shadows: what the sun sees is drawn before the frame, and the road and the cars look there (shaders/sun.vert,
+    // shade_*.frag). Off, the game draws the Wii's flat ones.
+    bool realShadows();
+    void setRealShadows(bool on);
+    // Before anything of the frame is drawn. light takes the camera's space to 0..1 across, down and deep in the wide
+    // picture; fine is the scale and offset from there to the picture round the player's car.
+    void startShadows(const f32 light[3][4], const f32 fine[3]);
+    // A display list, and what takes it to 0..1 in the wide picture.
+    void castShadow(const void* list, const f32 light[3][4]);
+    void shade();// what is drawn next, till the next GX_ClearVtxDesc(), lies in the cars' shadows
+    void keepOrder(bool keep);// display lists recorded from now on: see-through triangles are drawn in the order they came
+    // What the frames since the last call took: the GPU's microseconds, together and at most, for so many frames;
+    // draws, triangles sent, those of them that looked for shadows, and those there would be with nothing left out.
+    struct Load { u32 frames, gpu, gpuMost, draws, triangles, shaded, all, listVertices; };
+    Load load();
+    void stop(const char* message);// says so in the console's own box, then quits
+}

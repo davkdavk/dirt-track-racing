@@ -1,0 +1,168 @@
+/*
+ * Wii Entry Point - Powerslide Remake
+ * Wii GX Renderer - Gouraud shading, 60fps
+ */
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <fat.h>
+#include <sys/stat.h>
+#include <gccore.h>
+#include <ogc/system.h>
+#include <sdcard/wiisd_io.h>
+#include <sdcard/gcsd.h>
+#include <stdarg.h>
+
+#include "OGRE/WiiGXRenderer.h"
+#include "PFLoader.h"
+
+#define PF_DIR "sd:/apps/powerslide"
+#define WII_BUILD_TAG "2026-12-27-car"
+#define MAX_FILENAME 256
+
+using namespace WiiGX;
+using namespace PF;
+
+static void WiiDebugLog(const char* fmt, ...)
+{
+    if(!fmt)
+        return;
+
+    char buffer[1024];
+    va_list args;
+    va_start(args, fmt);
+    vsnprintf(buffer, sizeof(buffer), fmt, args);
+    va_end(args);
+    buffer[sizeof(buffer) - 1] = '\0';
+
+    SYS_Report("%s", buffer);
+
+    FILE* logFile = fopen("sd:/powerslide/debug.log", "a");
+    if(!logFile)
+        logFile = fopen("sd:/debug.log", "a");
+    if(!logFile)
+        logFile = fopen("debug.log", "a");
+    if(logFile)
+    {
+        fputs(buffer, logFile);
+        fclose(logFile);
+    }
+}
+
+static bool fileExists(const char *path) {
+    struct stat st;
+    return (stat(path, &st) == 0);
+}
+
+static void* loadFile(const char *filename, unsigned int *outSize) {
+    char filepath[MAX_FILENAME];
+    snprintf(filepath, MAX_FILENAME, "%s/%s", PF_DIR, filename);
+    
+    if (!fileExists(filepath)) {
+        printf("ERROR: File not found: %s\n", filepath);
+        return NULL;
+    }
+    
+    FILE *fp = fopen(filepath, "rb");
+    if (!fp) {
+        printf("ERROR: Cannot open file: %s\n", filepath);
+        return NULL;
+    }
+    
+    fseek(fp, 0, SEEK_END);
+    long size = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    
+    if (size <= 0) {
+        printf("ERROR: Invalid file size: %s\n", filepath);
+        fclose(fp);
+        return NULL;
+    }
+    
+    void *buffer = malloc(size);
+    if (!buffer) {
+        printf("ERROR: Cannot allocate memory for: %s\n", filepath);
+        fclose(fp);
+        return NULL;
+    }
+    
+    size_t read = fread(buffer, 1, size, fp);
+    fclose(fp);
+    
+    if (read != (size_t)size) {
+        printf("ERROR: Incomplete read from: %s\n", filepath);
+        free(buffer);
+        return NULL;
+    }
+    
+    *outSize = (unsigned int)size;
+    printf("Loaded %s (%u bytes)\n", filepath, *outSize);
+    return buffer;
+}
+
+static void freeFile(void *data) {
+    if (data) {
+        free(data);
+    }
+}
+
+// Tell devkitPro CRT that no argv was provided
+// so build_argv is skipped entirely
+extern "C" {
+    __attribute__((weak)) struct __argv __wii_no_argv = {0, NULL, 0, 0, NULL, NULL};
+    __attribute__((weak)) struct __argv* __system_argv = &__wii_no_argv;
+}
+
+int main() {
+    // Zero argv magic so __CheckARGV skips build_argv
+    if (__system_argv) {
+        __system_argv->argvMagic = 0;
+    }
+
+    printf("\n");
+    printf("=========================================\n");
+    printf("       POWERSLIDE REMAKE - WII GX\n");
+    printf("=========================================\n");
+    printf("\n");
+    
+    printf("Initializing libfat...\n");
+    remove("sd:/powerslide/debug.log");
+    remove("sd:/debug.log");
+    WiiDebugLog("[DBG] debug log start\n");
+    WiiDebugLog("[DBG] build=%s pf_dir=%s\n", WII_BUILD_TAG, PF_DIR);
+    const bool fatOk = fatInitDefault();
+    WiiDebugLog("[FAT] fatInitDefault result=%d\n", fatOk ? 1 : 0);
+    if (!fatOk) {
+        printf("ERROR: fatInitDefault() failed!\n");
+        return 1;
+    }
+
+    const bool sdMountOk = fatMountSimple("sd", &__io_wiisd);
+    WiiDebugLog("[FAT] fatMountSimple(sd,__io_wiisd) result=%d\n", sdMountOk ? 1 : 0);
+
+    const bool gcsdMountOk = fatMountSimple("sd", &__io_gcsda);
+    WiiDebugLog("[FAT] fatMountSimple(sd,__io_gcsda) result=%d\n", gcsdMountOk ? 1 : 0);
+
+    printf("libfat: OK\n");
+    
+    mkdir(PF_DIR, 0777);
+    
+    printf("\nInitializing Wii GX Renderer...\n");
+    printf("  - Gouraud shading (vertex-based)\n");
+    printf("  - No soft shadows\n");
+    printf("  - No per-pixel lighting\n");
+    printf("  - Target: 60fps\n");
+    
+    Renderer& gx = Renderer::getInstance();
+    gx.init();
+    gx.setClearColor(32, 32, 64, 255);
+    gx.enableDepthTest(true);
+    gx.enableDepthWrite(true);
+    gx.enableBlend(false);
+    
+    printf("Wii GX: OK\n");
+    
+    extern int powerslide_main();
+    return powerslide_main();
+}
