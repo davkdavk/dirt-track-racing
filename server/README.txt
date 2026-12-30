@@ -1,7 +1,7 @@
 DIRT TRACK SERVER
 
-For Dirt Track Racing, Dirt Track Racing 2 and Leadfoot, on an Orange Pi or any
-other Linux machine that stays on. Xbox 360s and Wiis race in the same rooms.
+For Dirt Track Racing and Dirt Track Racing 2, on an Orange Pi or any other Linux
+machine that stays on. Xbox 360s and Wiis race in the same rooms.
 It can run beside the Powerslide server: the ports are different.
 
 INSTALL
