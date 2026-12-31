@@ -35,6 +35,8 @@ namespace WiiFrontEnd
     void checkFiles(const GameState& gameState);
 
     void raceStarting(const GameState& gameState);
+    bool mirror();
+    const float kMirrorX = 212.0f, kMirrorY = 12.0f, kMirrorWide = 200.0f, kMirrorHigh = 52.0f;
     bool yellowFlags();// the player wants them
     bool raceMenuOpen();// the race goes on behind it, which only happens in a network game
     // Once per frame, after the race itself is drawn.

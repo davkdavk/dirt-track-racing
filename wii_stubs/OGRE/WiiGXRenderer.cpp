@@ -1495,9 +1495,20 @@ namespace WiiGX
     static const float kNear = 1.0f;
     static const float kFar = 20000.0f;
 
+    // While the rear view is drawn: as wide for its height as this, and the other way round, as a mirror has it.
+    static float sMirrorShape = 0.0f;
+
     static void loadPerspective(float fovy)
     {
         Mtx44 projection;
+        if(sMirrorShape > 0.0f)
+        {
+            guPerspective(projection, fovy, sMirrorShape, kNear, kFar);
+            for(int i = 0; i < 4; ++i)
+                projection[0][i] = -projection[0][i];
+            GX_LoadProjectionMtx(projection, GX_PERSPECTIVE);
+            return;
+        }
         const float aspect = (CONF_GetAspectRatio() == CONF_ASPECT_16_9) ? (16.0f / 9.0f) : (4.0f / 3.0f);
         guPerspective(projection, fovy, aspect, kNear, kFar);
         GX_LoadProjectionMtx(projection, GX_PERSPECTIVE);
@@ -1754,6 +1765,50 @@ namespace WiiGX
         WiiDebugLog("[GXTEX] track textures: %u KB, %u KB of it smaller sizes\n",
             static_cast<unsigned int>(mTextureBytes / 1024u), static_cast<unsigned int>(mMipBytes / 1024u));
     }
+
+#if defined(X360)
+    void Renderer::startMirror(float x, float y, float w, float h)
+    {
+        const float across = XenosVideo::width() / 640.0f, down = XenosVideo::height() / 480.0f;
+        GX_SetViewport(x * across, y * down, w * across, h * down, 0, 1.0f);
+        sMirrorShape = w / h * (CONF_GetAspectRatio() == CONF_ASPECT_16_9 ? 4.0f / 3.0f : 1.0f);
+        // As far away as can be, over what the picture has there.
+        Mtx44 projection;
+        guOrtho(projection, 0, 1, 0, 1, 0, 1);
+        GX_LoadProjectionMtx(projection, GX_ORTHOGRAPHIC);
+        Mtx flat;
+        guMtxIdentity(flat);
+        flat[2][3] = -1.0f;
+        GX_LoadPosMtxImm(flat, GX_PNMTX0);
+        GX_SetCurrentMtx(GX_PNMTX0);
+        GX_ClearVtxDesc();
+        GX_SetVtxDesc(GX_VA_POS, GX_DIRECT);
+        GX_SetVtxDesc(GX_VA_CLR0, GX_DIRECT);
+        GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+        GX_SetVtxAttrFmt(GX_VTXFMT0, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+        GX_SetNumChans(1);
+        GX_SetNumTexGens(0);
+        GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORDNULL, GX_TEXMAP_NULL, GX_COLOR0A0);
+        GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
+        GX_SetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
+        GX_SetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR);
+        GX_SetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
+        GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
+        for(int i = 0; i < 4; ++i)
+        {
+            GX_Position3f32(i == 1 || i == 2 ? 1.0f : 0.0f, i > 1 ? 1.0f : 0.0f, 0.0f);
+            GX_Color4u8(0, 0, 0, 255);
+        }
+        GX_End();
+        GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+    }
+
+    void Renderer::endMirror()
+    {
+        sMirrorShape = 0.0f;
+        useSceneViewport();
+    }
+#endif
 
     void Renderer::renderTerrainLists()
     {

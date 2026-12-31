@@ -1,4 +1,5 @@
 
+#include <functional>
 #include "../gamelogic/Formation.h"
 #include "BaseRaceMode.h"
 
@@ -1539,6 +1540,9 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
             }
         }
 #endif
+#if defined(X360)
+        std::function<void(size_t)> mirrorCars;
+#endif
         gx.beginFrame();
         gx.renderTerrainBuffer();
         if(haveCar)
@@ -1599,7 +1603,9 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
                 const float up[3] = {normal.x, normal.y, normal.z};
                 gx.drawCarShadow(car->getCharacterName(), body, turned, at, up);
             }
-            for(size_t q = 0; q <= opponents; ++q)
+            const auto drawCars = [&](size_t last)
+            {
+            for(size_t q = 0; q <= last; ++q)
             {
                 PSBaseCar* car = &mModeContext.mGameState.getPlayerCar();
                 if(q < opponents)
@@ -1631,6 +1637,11 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
                     gx.renderCarPart(car->getCharacterName(), part, partPos, partRot);
                 }
             }
+            };
+            drawCars(opponents);
+#if defined(X360)
+            mirrorCars = drawCars;
+#endif
             if(mModeContext.getGameModeSwitcher()->getMode() == ModeRaceTimetrial && mTrialGhost.isVisible() && mModeContext.mGameState.getRaceStarted())
             {
                 const float ghostAt[3] = {mGhostPoint.chassisPos.x, mGhostPoint.chassisPos.y, mGhostPoint.chassisPos.z};
@@ -1663,6 +1674,31 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
                 }
         }
         gx.endScene();
+#if defined(X360)
+        if(mirrorCars && WiiFrontEnd::mirror() && !mModeContext.mGameState.getRaceFinished())
+        {
+            // From over the car, straight back, without the car itself.
+            const Ogre::Quaternion cq = mCamera->getOrientation();
+            Ogre::Vector3 back = cq * Ogre::Vector3::UNIT_Z;
+            back.y = 0.0f;
+            back.normalise();
+            Ogre::Quaternion look;
+            look.FromAngleAxis(Ogre::Radian(atan2f(-back.x, -back.z)), Ogre::Vector3::UNIT_Y);
+            const float eye[3] = {carPos.x, carPos.y + 5.0f, carPos.z};
+            const float turned[4] = {look.w, look.x, look.y, look.z};
+            gx.startMirror(WiiFrontEnd::kMirrorX, WiiFrontEnd::kMirrorY, WiiFrontEnd::kMirrorWide, WiiFrontEnd::kMirrorHigh);
+            gx.setGameCamera(eye, turned, 30.0f);
+            gx.renderTerrainBuffer();
+            const size_t others = mModeContext.mGameState.getRivalCount();
+            if(others)
+                mirrorCars(others - 1);
+            gx.endScene();
+            gx.endMirror();
+            const Ogre::Vector3& cp = mCamera->getPosition();
+            const float camPos[3] = {cp.x, cp.y, cp.z}, camRot[4] = {cq.w, cq.x, cq.y, cq.z};
+            gx.setGameCamera(camPos, camRot, mCamera->getFOVyDegrees());
+        }
+#endif
         Ogre::SceneNode* arrow = mModeContext.mGameState.getArrowNode();
         if(arrow && !mModeContext.mGameState.getRaceFinished() && !mModeContext.mGameState.isStuntTrack() &&
            !mModeContext.mGameState.isFoxnhound1Track() && !mModeContext.mGameState.isFoxnhound2Track())

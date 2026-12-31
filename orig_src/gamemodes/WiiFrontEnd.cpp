@@ -801,7 +801,7 @@ namespace WiiFrontEnd
             const Image* const cloth = load("misc/flag_" + std::string(kFiles[flag]) + "_m_4.tex");
             if(!cloth)
                 return;
-            const float x = 420, y = 20, w = 70, h = 48;
+            const float x = 462, y = 20, w = 70, h = 48;
             rect(x - 4, y - 4, 4, 92, 0xC8C8C8FF);
             const int kStrips = 14;
             for(int i = 0; i < kStrips; ++i)
@@ -1238,6 +1238,9 @@ namespace WiiFrontEnd
 #endif
             if(WiiFiles::game() < 2)
                 rows.push_back(Flags);
+#if defined(X360)
+            rows.push_back(Mirror);
+#endif
             rows.push_back(Leave);
             static const char* const kNames[] = {"TRANSMISSION", "SPEED IN", "ANTIALIASING", "CAR SHADOWS", "YELLOW FLAGS", "REAR VIEW MIRROR", "BACK"};
             const int last = static_cast<int>(rows.size()) - 1;
@@ -1764,7 +1767,11 @@ namespace WiiFrontEnd
             // As the games have them.
             c.wet = 2;
             c.flags = WiiFiles::game() == 1 ? 1 : 0;
+#if defined(X360)
+            c.mirror = 1;
+#else
             c.mirror = 0;
+#endif
             for(size_t i = 0; i < drivers.size(); ++i)
                 if(lower(drivers[i]) == lower(gs.getPlayerCar().getCharacterName()))
                     c.driver = static_cast<int>(i);
@@ -1844,6 +1851,7 @@ namespace WiiFrontEnd
         sMessageLeft = 4.0f;
     }
 
+    bool mirror() { return sChoice.mirror != 0; }
     bool yellowFlags() { return sChoice.flags != 0; }
 
     void raceStarting(const GameState& gs)
@@ -1913,6 +1921,15 @@ namespace WiiFrontEnd
             cars = sOnline.cars;
             sMessage.clear();
         }
+#if defined(X360)
+        if(mirror() && !gs.getRaceFinished())
+        {
+            rect(kMirrorX - 2, kMirrorY - 2, kMirrorWide + 4, 2, 0x101010FF);
+            rect(kMirrorX - 2, kMirrorY + kMirrorHigh, kMirrorWide + 4, 2, 0x101010FF);
+            rect(kMirrorX - 2, kMirrorY, 2, kMirrorHigh, 0x101010FF);
+            rect(kMirrorX + kMirrorWide, kMirrorY, 2, kMirrorHigh, 0x101010FF);
+        }
+#endif
         if(gs.getRaceFinished())
         {
             ++sFinishFrames;

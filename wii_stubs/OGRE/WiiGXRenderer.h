@@ -113,6 +113,12 @@ namespace WiiGX
         // Call after the last car: draws the see-through parts of the track and the dust, then stops the fog, which the 2D
         // display must not have.
         void endScene();
+#if defined(X360)
+        // A second, small picture over the first, in screen parts of 640 by 480. After endScene(): set the camera,
+        // draw the track and the cars, and end it with endScene() and endMirror().
+        void startMirror(float x, float y, float w, float h);
+        void endMirror();
+#endif
         // Forgets the track, cars and textures of the last race.
         void clearScene();
         
