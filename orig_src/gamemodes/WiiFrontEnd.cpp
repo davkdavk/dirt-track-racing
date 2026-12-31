@@ -1764,7 +1764,7 @@ namespace WiiFrontEnd
         if(!loaded)
             if(FILE* f = fopen("sd:/menu_test.txt", "rb"))
             {
-                char line[1024] = "";
+                static char line[8192] = "";
                 if(fgets(line, sizeof(line), f))
                     sScript = line;
                 fclose(f);

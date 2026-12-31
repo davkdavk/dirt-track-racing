@@ -99,7 +99,7 @@
                 title(t.name, t.about);
                 rect(kLeft - 6, 60, kRight - kLeft + 12, 328, kDark);
                 for(size_t c = 0; c < t.columns.size(); ++c)
-                    text(Small, t.columns[c].x, 65, 11, t.columns[c].name, kDim, t.columns[c].align);
+                    fitText(Small, t.columns[c].x, 65, 11, t.columns[c].room, t.columns[c].name, kDim, t.columns[c].align);
                 if(!count)
                     fitText(Small, 320, 180, 15, 480, t.none, kWhite, Center);
                 for(int i = first; i < count && i < first + fits; ++i)
@@ -298,7 +298,7 @@
 
         void garagePage(const GameState& gs)
         {
-            int row = state().car;
+            int row = state().car, button = 0;
             for(;;)
             {
                 Table t;
@@ -306,7 +306,7 @@
                 t.about = money(state().money);
                 t.area = "car";
                 t.none = "YOU DON'T HAVE ANY CARS!";
-                const Column columns[] = {{"CAR", 60, 220, Left}, {"CLASS", 286, 90, Left}, {"ENGINE", 440, 60, Right}, {"GEARBOX", 510, 64, Right}, {"CHASSIS", 578, 64, Right}};
+                const Column columns[] = {{"CAR", 60, 230, Left}, {"CLASS", 296, 80, Left}, {"ENGINE", 440, 50, Right}, {"GEARBOX", 510, 58, Right}, {"CHASSIS", 580, 58, Right}};
                 t.columns.assign(columns, columns + 5);
                 for(size_t i = 0; i < state().cars.size(); ++i)
                 {
@@ -324,7 +324,8 @@
                 {
                     t.under = list("REPAIR", "TUNE", "BACK");
                     row = state().car;
-                    const int picked = show(t, row);
+                    const int picked = show(t, row, button);
+                    button = std::max(picked, 0);
                     row = state().car;
                     if(picked == 0) repairPage(gs);
                     else if(picked == 1) tunePage(gs);
@@ -336,7 +337,8 @@
                 t.under.push_back("TUNE");
                 t.under.push_back("SELL");
                 t.under.push_back("BACK");
-                const int picked = show(t, row);
+                const int picked = show(t, row, button);
+                button = std::max(picked, 0);
                 if(picked < 0 || picked == 5 || state().cars.empty())
                     break;
                 if(picked != 4)

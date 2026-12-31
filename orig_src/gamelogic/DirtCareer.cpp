@@ -264,6 +264,30 @@ namespace DirtCareer
 
         // The lap that a driver of this ability does here, out of the track's own times.
         struct Pace { float best, worst; };
+        // How the computer's cars really do against those times here, measured with stock cars. Without it the times of the
+        // races that are only worked out would not go with those that are driven.
+        float measured(const std::string& track, int cls)
+        {
+            struct Known { const char* track; float ratio; };
+            static const Known kFirst[] = {{"nocksville", 0.88f}, {"nyfig8", 1.01f}, {"oldero", 1.03f}, {"oval_standard_1", 0.91f}, {"pm01", 0.92f}, {"pm02", 0.89f}, {"pm07", 0.77f}};
+            static const Known kSecond[] = {{"41street", 0.95f}, {"bloomington", 0.94f}, {"dtr2eagle", 1.36f}, {"dtr2husets", 1.38f}, {"dtr2terrehaute", 1.05f},
+                {"harrison_county", 1.18f}, {"jefferson", 1.01f}, {"knoxville", 1.28f}, {"parkside", 1.01f}, {"rodeo_raceway", 1.2f}, {"southcentral", 0.98f},
+                {"thunderbird", 1.14f}, {"weaver_park", 0.57f}, {"williamsgrove", 1.14f}};
+            const std::string t = lower(track);
+            if(WiiFiles::game() == 1)
+            {
+                const float kind = cls == Late ? 0.86f : cls == Production ? 1.13f : 1.0f;
+                for(size_t i = 0; i < sizeof(kSecond) / sizeof(kSecond[0]); ++i)
+                    if(t == kSecond[i].track)
+                        return kSecond[i].ratio * kind;
+                return 1.1f * kind;
+            }
+            for(size_t i = 0; i < sizeof(kFirst) / sizeof(kFirst[0]); ++i)
+                if(t == kFirst[i].track)
+                    return kFirst[i].ratio;
+            return 0.96f;
+        }
+
         Pace paceOf(const std::string& track, int cls)
         {
             DirtData::Settings s;
@@ -279,6 +303,7 @@ namespace DirtCareer
                 slower = s.number(in, "race difficulty", 1.0f) * (cls == PureStock ? s.number(in, "pure difficulty", 1.0f) : cls == Production ? s.number(in, "prod difficulty", 1.0f) : 1.0f);
             else
                 slower = cls == PureStock ? 1.0f : cls == Production ? 0.925f : 0.868f;
+            slower *= measured(track, cls);
             // Up to a twentieth slower when it is all dry or all wet.
             slower *= 1.0f + 0.05f * fabsf(DirtData::wetness() - 0.5f) * 2.0f;
             p.best *= slower;
@@ -436,6 +461,8 @@ namespace DirtCareer
             if(rank == 0)
                 ++sState.high.wins;
             ++s.done;
+        WiiDebugLog("[CAREER] event %s over: main %c place %d of all %d/%d, prize %d points %d, money %d, appeal %.2f\n", e.track.c_str(), 'A' + std::max(sMeeting.placeMain, 0), sMeeting.place + 1,
+            rank + 1, count, sMeeting.prize, sMeeting.points, sState.money, sState.appeal);
             s.next = sMeeting.event + 1;
             sMeeting.stage = Over;
             save();
@@ -963,6 +990,10 @@ namespace DirtCareer
             heat.insert(heat.begin(), sMeeting.order[i].driver);
         }
         sMeeting.heat = raceOf(-1, sMeeting.heats);
+        for(size_t i = 0; i < sMeeting.order.size(); ++i)
+            if(sMeeting.order[i].driver < 0)
+                WiiDebugLog("[CAREER] qualified %u of %u with %.2f (best %.2f, last %.2f)\n", static_cast<unsigned>(i + 1), static_cast<unsigned>(sMeeting.order.size()), lap,
+                    sMeeting.order[0].time, sMeeting.order[sMeeting.order.size() - 1].time);
         sMeeting.stage = Heat;
     }
 
@@ -974,6 +1005,7 @@ namespace DirtCareer
         sMeeting.prize = sMeeting.points = 0;
         sMeeting.said.clear();
         const int place = static_cast<int>(std::find(order.begin(), order.end(), -1) - order.begin());
+        WiiDebugLog("[CAREER] %s %d: place %d of %u\n", sMeeting.stage == Heat ? "heat" : "main", sMeeting.stage == Heat ? sMeeting.heat : sMeeting.main, place + 1, static_cast<unsigned>(order.size()));
         if(sMeeting.stage == Heat)
         {
             sHeatResults.assign(sMeeting.heats.size(), std::vector<int>());
