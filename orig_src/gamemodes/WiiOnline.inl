@@ -227,7 +227,7 @@ namespace
                     now += row == 4 ? ' ' : kKeys[row][col];
             }
             beginScreen();
-            background();
+            background("mp");
             title(what, "");
             rect(60, 76, 520, 44, kDark);
             fitText(Big, 320, 88, 20, 500, now + "_", kOrange, Center);
@@ -252,7 +252,7 @@ namespace
     void waiting(const std::string& what)
     {
         beginScreen();
-        background();
+        background("mp");
         title("MULTIPLAYER", "");
         text(Big, 320, 210, 22, what, kWhite, Center);
         endScreen();
@@ -481,7 +481,7 @@ namespace
                 else
                 {
                     beginScreen();
-                    background();
+                    background("mp");
                     title("RESULTS", trackTitle(gs, trackIndex(gs.getTrackName())));
                     drawOnlineResults(gs, results);
                     if(sRoom.racing)
@@ -552,7 +552,7 @@ namespace
             }
 
             beginScreen();
-            background();
+            background("mp");
             title(plain(sRoom.name), trackTitle(gs, sRoom.track));
             rect(kLeft - 6, 62, 316, 236, kDark);
             {
@@ -565,9 +565,9 @@ namespace
                     const std::map<std::string, Mate>::const_iterator mate = sRoom.mates.find(names[i]);
                     const bool ready = me ? sRoom.host || sRoom.ready : mate != sRoom.mates.end() && mate->second.ready;
                     const float y = 72 + i * step;
-                    fitText(Small, kLeft + 2, y, size, 156, plain(names[i]), me ? kOrange : kWhite);
+                    fitText(Small, kLeft + 2, y, size, style() ? 170 : 156, plain(names[i]), me ? kOrange : kWhite);
                     smallCar(gs, me ? (*sDrivers)[sChoice.driver] : knownDriver(mate != sRoom.mates.end() ? mate->second.driver : ""), kLeft + 164, y);
-                    text(Small, kLeft + 304, y, size, names[i] == sRoom.leader ? "HOST" : ready ? "READY" : "NOT READY",
+                    text(Small, kLeft + 304, y, style() ? size * 0.8f : size, names[i] == sRoom.leader ? "HOST" : ready ? "READY" : "NOT READY",
                         ready || names[i] == sRoom.leader ? kOrange : kDim, Right);
                 }
             }
@@ -728,7 +728,7 @@ namespace
             }
 
             beginScreen();
-            background();
+            background("mp");
             title("MULTIPLAYER", "");
             rect(kLeft - 6, 62, kRight - kLeft + 12, 186, kDark);
             text(Small, kLeft + 6, 70, 13, "ROOM", kDim);

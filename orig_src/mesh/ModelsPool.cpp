@@ -140,6 +140,21 @@ void ModelsPool::loadVehicle(const PFLoader& pfloader, vehicleModel& vehicle, co
                 vehicleParts[4] = vehicleParts.back();
                 vehicleParts.resize(5);
             }
+            // Dirt Track Racing 2 lifts and tips the body over its wheels when it draws it.
+            DirtData::Settings own;
+            if(vehicleParts.size() == 5 && DirtData::settings(path + "/car.str", own))
+            {
+                const float up = own.number("", "visual height adjust", 0.0f), tip = own.number("", "x axis rotation", 0.0f);
+                const float s = Ogre::Math::Sin(tip), c = Ogre::Math::Cos(tip);
+                std::vector<Ogre::Vector3>& v = vehicleParts[4].vertexes;
+                if(up != 0.0f || tip != 0.0f)
+                    for(size_t q = 0; q < v.size(); ++q)
+                    {
+                        const float y = v[q].y, z = v[q].z;
+                        v[q].y = y * c + z * s + up;
+                        v[q].z = z * c - y * s;
+                    }
+            }
             for(size_t q = 0; q < vehicleParts.size(); ++q)
             {
                 //revert order to make cockpit 0

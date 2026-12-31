@@ -44,6 +44,14 @@ namespace WiiUI
     void blot(const float xy[8], u32 colour);
     // Many triangles at once, for what has been put on the screen already: x, y, u, v for each corner.
     void triangles(const Image* image, const float* xyuv, const u32* colours, int corners);
+    // The same for a solid thing: x, y, depth, u, v for each corner. Near is 1, far is 0. What is behind stays hidden.
+    void solid(const Image* image, const float* xyzuv, const u32* colours, int corners);
+    // The look of the original menus: 0 is ours, 1 and 2 are Dirt Track Racing's and Dirt Track Racing 2's, which is
+    // their own letters, and words with a capital in front. 0 again after begin().
+    void setStyle(int style);
+    int style();
+    // Moves and sizes what follows: a place p goes to at + p * size. fit(0, 1, 0, 1) for none, as after begin().
+    void fit(float atX, float sizeX, float atY, float sizeY);
     // Leans the text that follows, by this part of its height. 0 is upright.
     void lean(float part);
     // size is the height of a capital letter. y is the top of it.

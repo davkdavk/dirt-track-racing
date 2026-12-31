@@ -235,7 +235,146 @@ namespace WiiUI
             return fonts[font];
         }
 
-        void bind(const Image* image)
+        // ---- the letters of the original menus: data/shell/fonts/*.gff ----
+
+        struct GameGlyph { unsigned char page; bool there; short x0, y0, x1, y1, gap; };
+        struct GameFont
+        {
+            bool tried, ok, coloured;
+            std::string pages[4];
+            GameGlyph glyphs[128];
+            float capTop, cap;
+        };
+        int sStyle = 0;
+
+        void loadGameFont(GameFont& f, const std::string& name)
+        {
+            f.tried = true;
+            Bytes in;
+            if(!readFile("data/shell/fonts/" + name + ".gff", in) || in.size() < 60)
+                return;
+            const u32 count = le32(&in[24]);
+            const int over = static_cast<int>(le32(&in[28]));// how far the leaning letters reach over each other
+            size_t at = 40;
+            for(u32 i = 0; i < count && i < 4; ++i)
+            {
+                if(at + 4 > in.size())
+                    return;
+                const u32 length = le32(&in[at]);
+                if(length < 5 || at + 4 + length > in.size())
+                    return;
+                const std::string page = "shell/textures/" + std::string(reinterpret_cast<const char*>(&in[at + 4]), length - 5);
+                size_t size = 0;
+                f.pages[i] = WiiFiles::find("data/" + page + "_m_1.tex", size) ? page + "_m_1.tex" : page + "_m_2.tex";
+                at += 4 + length;
+            }
+            for(; at + 29 <= in.size(); at += 29)
+            {
+                const u8 c = in[at + 28];
+                if(c >= 128)
+                    continue;
+                GameGlyph& g = f.glyphs[c];
+                g.page = le32(&in[at]) & 3;
+                g.gap = -over;
+                g.x0 = le32(&in[at + 12]); g.y0 = le32(&in[at + 16]); g.x1 = le32(&in[at + 20]); g.y1 = le32(&in[at + 24]);
+                g.there = true;
+            }
+            // How tall its capitals are is not in the file.
+            Bytes texels;
+            int w = 0, h = 0;
+            bool alpha = false;
+            const GameGlyph& tall = f.glyphs[static_cast<int>('H')];
+            if(!tall.there || !readFile("data/" + f.pages[tall.page], in) || !decodeTex(in, w, h, texels, alpha))
+                return;
+            int top = -1, bottom = -1;
+            for(int y = tall.y0; y < tall.y1 && y < h; ++y)
+                for(int x = tall.x0; x < tall.x1 && x < w; ++x)
+                    if(texels[(y * w + x) * 4 + 3] > 128)
+                    {
+                        if(top < 0) top = y;
+                        bottom = y;
+                    }
+            if(top < 0)
+                return;
+            f.capTop = top - tall.y0;
+            f.cap = bottom + 1 - top;
+            f.ok = true;
+        }
+
+        // The one that the original uses for text of about this size. NULL for our own.
+        const GameFont* gameFont(Font font, float size, const std::string& text)
+        {
+            static GameFont sFonts[5];
+            static const char* const kNames[5] = {"bank32", "bank16", "serp30", "serp25", "serp20"};
+            if(sStyle == 0)
+                return NULL;
+            size_t which = sStyle == 1 ? (font == Big && size >= 17.5f ? 0 : 1) : font == Big ? (size >= 17.0f ? 2 : 3) : 4;
+            // The big letters have few signs.
+            if(which == 0 && text.find_first_of("\"#%&'()*+/;<=>?@[\\]^`{|}~") != std::string::npos)
+                which = 1;
+            GameFont& f = sFonts[which];
+            if(!f.tried)
+            {
+                f.coloured = which == 0;
+                loadGameFont(f, kNames[which]);
+            }
+            return f.ok ? &f : NULL;
+        }
+
+        // The words are in capitals here, and the originals' are not.
+        std::string words(const std::string& text)
+        {
+            std::string out = text;
+            // A whole sentence has one capital, and what it names.
+            const bool sentence = !text.empty() && (text[text.size() - 1] == '.' || text.find(".  ") != std::string::npos);
+            bool begins = true;
+            size_t from = 0;
+            while(from < out.size())
+            {
+                if(!isalpha(static_cast<unsigned char>(out[from])))
+                {
+                    ++from;
+                    continue;
+                }
+                size_t to = from;
+                bool capitals = true;
+                while(to < out.size() && (isalnum(static_cast<unsigned char>(out[to])) || out[to] == '\''))
+                {
+                    capitals = capitals && !islower(static_cast<unsigned char>(out[to]));
+                    ++to;
+                }
+                const std::string word = out.substr(from, to - from);
+                static const char* const kShort[] = {"DNF", "MPH", "KM", "PC", "GT", "SE", "ZX", "TV", "SS", "II", "III", "USA", "DTR", "HP", "CI", "OK", "ID", "NY", "AI"};
+                for(size_t i = 0; i < sizeof(kShort) / sizeof(kShort[0]); ++i)
+                    if(word == kShort[i])
+                        capitals = false;
+                const bool ending = from > 0 && isdigit(static_cast<unsigned char>(out[from - 1]));// 41st
+                const bool small = ending || (sentence && !begins) || word == "OF";
+                if(capitals && (word.size() > 1 || (sentence && !begins && word == "A")))
+                    for(size_t i = small ? from : from + 1; i < to; ++i)
+                        out[i] = tolower(static_cast<unsigned char>(out[i]));
+                begins = to < out.size() && (out[to] == '.' || out[to] == '?');
+                from = to;
+            }
+            return out;
+        }
+
+        // The first game's small letters are wide: the tables were laid out for others.
+        float narrowed(Font font, float size) { return sStyle == 1 && font == Small && size >= 14.5f ? size * 0.86f : size; }
+
+        float gameWidth(const GameFont& f, const std::string& text, float size)
+        {
+            int total = 0;
+            for(size_t i = 0; i < text.size(); ++i)
+                if(text[i] >= 32 && text[i] < 127)
+                {
+                    const GameGlyph& g = f.glyphs[static_cast<int>(text[i])];
+                    total += g.there ? g.x1 - g.x0 + g.gap : 8;
+                }
+            return total * size / f.cap;
+        }
+
+        void bind(const Image* image, bool shape = false)
         {
             if(!image)
             {
@@ -246,7 +385,7 @@ namespace WiiUI
             GX_LoadTexObj(const_cast<GXTexObj*>(&image->object), GX_TEXMAP0);
             GX_SetTevOrder(GX_TEVSTAGE0, GX_TEXCOORD0, GX_TEXMAP0, GX_COLOR0A0);
             GX_SetTevOp(GX_TEVSTAGE0, GX_MODULATE);
-            if(image->mask)
+            if(image->mask || shape)
             {
                 // Colour from the vertex, only the opacity from the texture.
                 GX_SetTevColorIn(GX_TEVSTAGE0, GX_CC_ZERO, GX_CC_ZERO, GX_CC_ZERO, GX_CC_RASC);
@@ -255,10 +394,13 @@ namespace WiiUI
         }
 
         float sAbout = 0.0f, sScale = 1.0f, sLean = 0.0f;
+        float sAtX = 0.0f, sSizeX = 1.0f, sAtY = 0.0f, sSizeY = 1.0f;
+
+        float across(float x) { return sAbout + (sAtX + x * sSizeX - sAbout) * sScale; }
 
         void corner(float x, float y, float u, float v, u32 colour)
         {
-            GX_Position2f32(sAbout + (x - sAbout) * sScale, y);
+            GX_Position2f32(across(x), sAtY + y * sSizeY);
             GX_Color1u32(colour);
             GX_TexCoord2f32(u, v);
         }
@@ -324,6 +466,8 @@ namespace WiiUI
     void begin()
     {
         unsqueeze();
+        fit(0.0f, 1.0f, 0.0f, 1.0f);
+        setStyle(0);
         lean(0.0f);
         WiiGX::Renderer::getInstance().useFullViewport();
         Mtx44 projection;
@@ -341,6 +485,9 @@ namespace WiiUI
         GX_SetVtxAttrFmt(GX_VTXFMT2, GX_VA_POS, GX_POS_XY, GX_F32, 0);
         GX_SetVtxAttrFmt(GX_VTXFMT2, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
         GX_SetVtxAttrFmt(GX_VTXFMT2, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
+        GX_SetVtxAttrFmt(GX_VTXFMT3, GX_VA_POS, GX_POS_XYZ, GX_F32, 0);
+        GX_SetVtxAttrFmt(GX_VTXFMT3, GX_VA_CLR0, GX_CLR_RGBA, GX_RGBA8, 0);
+        GX_SetVtxAttrFmt(GX_VTXFMT3, GX_VA_TEX0, GX_TEX_ST, GX_F32, 0);
         GX_SetNumChans(1);
         GX_SetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
         GX_SetNumTexGens(1);
@@ -399,6 +546,35 @@ namespace WiiUI
         }
     }
 
+    void solid(const Image* image, const float* xyzuv, const u32* colours, int corners)
+    {
+        bind(image);
+        GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
+        for(int from = 0; from < corners;)
+        {
+            const int count = corners - from > 3000 ? 3000 : corners - from;
+            GX_Begin(GX_TRIANGLES, GX_VTXFMT3, count);
+            for(int i = from; i < from + count; ++i)
+            {
+                const float* const p = xyzuv + i * 5;
+                GX_Position3f32(across(p[0]), sAtY + p[1] * sSizeY, p[2]);
+                GX_Color1u32(colours[i]);
+                GX_TexCoord2f32(p[3], p[4]);
+            }
+            GX_End();
+            from += count;
+        }
+        GX_SetZMode(GX_FALSE, GX_ALWAYS, GX_FALSE);
+    }
+
+    void setStyle(int style) { sStyle = style; }
+    int style() { return sStyle; }
+
+    void fit(float atX, float sizeX, float atY, float sizeY)
+    {
+        sAtX = atX; sSizeX = sizeX; sAtY = atY; sSizeY = sizeY;
+    }
+
     void lean(float part) { sLean = part; }
 
     void blot(const float xy[8], u32 colour)
@@ -412,6 +588,9 @@ namespace WiiUI
 
     float textWidth(Font font, const std::string& text, float size)
     {
+        const std::string said = sStyle ? words(text) : std::string();
+        if(const GameFont* const game = gameFont(font, size, said))
+            return gameWidth(*game, said, narrowed(font, size));
         const FontInfo& info = fontInfo(font);
         int total = 0;
         for(size_t i = 0; i < text.size(); ++i)
@@ -422,6 +601,54 @@ namespace WiiUI
 
     void text(Font font, float x, float y, float size, const std::string& text, u32 colour, Align align)
     {
+        const std::string said = sStyle ? words(text) : std::string();
+        if(const GameFont* const game = gameFont(font, size, said))
+        {
+            const GameFont& f = *game;
+            const float asked = size;
+            size = narrowed(font, size);
+            y += (asked - size) / 2;
+            const float by = size / f.cap;
+            if(align != Left)
+                x -= gameWidth(f, said, size) * (align == Center ? 0.5f : 1.0f);
+            for(int page = 0; page < 4; ++page)
+            {
+                int count = 0;
+                for(size_t i = 0; i < said.size(); ++i)
+                    if(said[i] > 32 && said[i] < 127 && f.glyphs[static_cast<int>(said[i])].there && f.glyphs[static_cast<int>(said[i])].page == page)
+                        ++count;
+                const Image* const picture = count ? load(f.pages[page]) : NULL;
+                if(!picture)
+                    continue;
+                bind(picture, !f.coloured);
+                GX_Begin(GX_QUADS, GX_VTXFMT2, count * 4);
+                float at = x;
+                for(size_t i = 0; i < said.size(); ++i)
+                {
+                    if(said[i] < 32 || said[i] >= 127)
+                        continue;
+                    const GameGlyph& g = f.glyphs[static_cast<int>(said[i])];
+                    if(!g.there)
+                    {
+                        at += 8 * by;
+                        continue;
+                    }
+                    if(said[i] != 32 && g.page == page)
+                    {
+                        const float right = at + (g.x1 - g.x0) * by, top = y - f.capTop * by, bottom = top + (g.y1 - g.y0) * by;
+                        const float u0 = static_cast<float>(g.x0) / picture->w, u1 = static_cast<float>(g.x1) / picture->w;
+                        const float v0 = static_cast<float>(g.y0) / picture->h, v1 = static_cast<float>(g.y1) / picture->h;
+                        corner(at, top, u0, v0, colour);
+                        corner(right, top, u1, v0, colour);
+                        corner(right, bottom, u1, v1, colour);
+                        corner(at, bottom, u0, v1, colour);
+                    }
+                    at += (g.x1 - g.x0 + g.gap) * by;
+                }
+                GX_End();
+            }
+            return;
+        }
         const FontInfo& info = fontInfo(font);
         const float scale = size / info.cap;
         if(align != Left)
