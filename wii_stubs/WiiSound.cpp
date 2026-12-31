@@ -3,6 +3,9 @@
 #include "WiiFiles.h"
 #include "../orig_src/WiiDebugLog.h"
 
+#if !defined(X360)
+#include <ogc/lwp_watchdog.h>
+#endif
 #include <algorithm>
 #include <asndlib.h>
 #include <gccore.h>
