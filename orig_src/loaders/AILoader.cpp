@@ -1,4 +1,5 @@
 
+#include "../gamelogic/DirtCareer.h"
 #include "../../wii_stubs/WiiFiles.h"
 #include "AILoader.h"
 
@@ -394,6 +395,8 @@ void AILoader::load(GameState& gameState, Ogre::SceneManager* sceneMgr, bool isD
             AIWhole& own = aiWhole[slotIndex];
             own.original = original;
             own.skill = best - (best - worst) * place + kMore[chosen];
+            if(DirtCareer::race().on && w < DirtCareer::race().rivals.size())
+                own.skill = DirtCareer::race().rivals[w].skill;
             const std::string car = gameState.getSTRPowerslide().getCarFromCharacter(gameState.getAICar(w).getCharacterName());
             for(size_t q = 0; q < DirtData::cars().size(); ++q)
                 if(DirtData::cars()[q].folder == car)

@@ -1,6 +1,7 @@
 
 #include "../../wii_stubs/DirtData.h"
 #include "GameModeSwitcher.h"
+#include "DirtCareer.h"
 
 #include <cassert>
 
@@ -168,6 +169,26 @@ void GameModeSwitcher::wiiFrameEnded()
     }
 #endif
     const float bestLap = gameState.getPlayerCar().getLapUtils().getBestLapTime();
+    if(mode == ModeRaceSingle && DirtCareer::race().on)
+    {
+        // By where they are now: those still driving when the player is in keep their places.
+        const LapController& laps = mPlayerMode->getLapController();
+        const bool finished = gameState.getRaceFinished();
+        std::vector<std::pair<size_t, int> > places;
+        for(size_t q = 0; q <= gameState.getAICountInRace(); ++q)
+            places.push_back(std::make_pair(q == 0 && !finished ? 1000 : laps.getTotalPosition(q), static_cast<int>(q)));
+        std::sort(places.begin(), places.end());
+        std::vector<int> order;
+        for(size_t q = 0; q < places.size(); ++q)
+            order.push_back(places[q].second);
+        const size_t lap = gameState.getPlayerCar().getLapUtils().getCurrentLap();
+        clear();
+        if(action == WiiFrontEnd::QuitGame)
+            exit(0);
+        WiiFrontEnd::careerRaceOver(gameState, order, bestLap, static_cast<int>(lap ? lap - 1 : 0));
+        startWiiRace(WiiFrontEnd::menu(gameState));
+        return;
+    }
     // Leaving a championship race early counts as coming last, as on the PC.
     const bool finished = gameState.getRaceFinished() || (mode == ModeRaceChampionship && action == WiiFrontEnd::LeaveRace);
     if(finished)

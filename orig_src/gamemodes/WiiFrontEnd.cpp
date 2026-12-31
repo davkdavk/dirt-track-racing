@@ -2,6 +2,8 @@
 
 #include "WiiFrontEnd.h"
 #include "../gamelogic/Formation.h"
+#include "../gamelogic/DirtCareer.h"
+#include <functional>
 #include "../../wii_stubs/WiiFiles.h"
 #include "../../wii_stubs/DirtData.h"
 
@@ -838,17 +840,19 @@ namespace WiiFrontEnd
         bool drawPause(GameState& gs, const WiiInput::Controls& c)
         {
             // A trial ends when the player says so. A championship race left early counts as last place.
-            const char* const allRows[4][4] = {
+            const char* const allRows[5][4] = {
                 {"CARRY ON", "START AGAIN", "BACK TO MENU", "QUIT GAME"},
                 {"CARRY ON", "START AGAIN", "END TRIAL", "QUIT GAME"},
                 {"CARRY ON", "START AGAIN", "FORFEIT RACE", "GIVE UP"},
-                {"CARRY ON", "LEAVE RACE", "MAIN MENU", "QUIT GAME"}};
-            const Action allActions[4][4] = {
+                {"CARRY ON", "LEAVE RACE", "MAIN MENU", "QUIT GAME"},
+                {"CARRY ON", DirtCareer::race().practice || DirtCareer::race().rivals.empty() ? "BACK TO EVENT" : "GIVE UP RACE", "QUIT GAME", NULL}};
+            const Action allActions[5][4] = {
                 {Nothing, Restart, BackToMenu, QuitGame},
                 {Nothing, Restart, BackToMenu, QuitGame},
                 {Nothing, Restart, LeaveRace, GiveUp},
-                {Nothing, LeaveRace, BackToMenu, QuitGame}};
-            const int kind = sMode == ModeRaceTimetrial ? 1 : sMode == ModeRaceChampionship ? 2 : sMode == ModeRaceMulti ? 3 : 0;
+                {Nothing, LeaveRace, BackToMenu, QuitGame},
+                {Nothing, BackToMenu, QuitGame, Nothing}};
+            const int kind = DirtCareer::race().on ? 4 : sMode == ModeRaceTimetrial ? 1 : sMode == ModeRaceChampionship ? 2 : sMode == ModeRaceMulti ? 3 : 0;
             const char* const* rows = allRows[kind];
             rect(-120, 0, 880, 480, 0x00000080);
             look(lookOfGame());
@@ -863,7 +867,8 @@ namespace WiiFrontEnd
                 frame(190, 76, 260, 254, kLine);
             }
             text(Big, 320, 96, style() ? 21 : 26, kind == 3 ? "RACE ON" : "PAUSED", style() == 1 ? 0xFFFFFFFF : style() ? 0x000000FF : 0xFFB400FF, Center);
-            for(int i = 0; i < 4; ++i)
+            const int count = kind == 4 ? 3 : 4;
+            for(int i = 0; i < count; ++i)
             {
                 const float y = 146 + i * 42.0f;
                 if(style() != 0)
@@ -877,7 +882,7 @@ namespace WiiFrontEnd
             }
             if(c.up || c.down)
             {
-                sPauseRow = cycle(sPauseRow, c.down ? 1 : -1, 0, 3);
+                sPauseRow = cycle(sPauseRow, c.down ? 1 : -1, 0, count - 1);
                 WiiSound::play(WiiSound::MenuMove);
             }
             if(c.accept)
@@ -1075,7 +1080,7 @@ namespace WiiFrontEnd
 
         enum MainRow
         {
-            MainSingle, MainOnline, MainTrial, MainOptions, MainRecords, MainQuit, MainCount,
+            MainSingle, MainOnline, MainTrial, MainOptions, MainRecords, MainQuit, MainCareer, MainCount,
             MainChampionship// not on the menu until there is a career
         };
 
@@ -1105,6 +1110,8 @@ namespace WiiFrontEnd
 
         // A menu of the original's: its picture on one side, the choices on the other. The place of the last one, which is
         // the way out, is apart from the others. -1 if the player went back.
+        std::string sMenuNote;// on the right of the next menus
+
         int choose(const std::string& name, const std::vector<std::string>& names, int row, bool back, int* side = NULL)
         {
             const int count = static_cast<int>(names.size());
@@ -1136,7 +1143,7 @@ namespace WiiFrontEnd
                 onTheWhite(false);
                 if(style() == 1)
                 {
-                    title(name, "");
+                    title(name, sMenuNote);
                     squeeze(0.0f);
                     image(load("shell/textures/titlea_m_2.tex"), 0, 150, 128, 127);
                     image(load("shell/textures/titleb_m_2.tex"), 128, 150, 128, 127);
@@ -1148,7 +1155,7 @@ namespace WiiFrontEnd
                 }
                 else if(style() == 2)
                 {
-                    title(name, "");
+                    title(name, sMenuNote);
                     onTheWhite(false);
                     upright(441);
                     for(int i = 0; i < count; ++i)
@@ -1213,12 +1220,17 @@ namespace WiiFrontEnd
                 {
                     static int sKind = 0;
                     std::vector<std::string> kinds = list("QUICK RACE", "TIME TRIAL", "BACK");
-                    const int kind = choose("GAME MENU", kinds, sKind, true);
-                    if(kind < 0 || kind == 2)
+                    if(WiiFiles::game() < 2)
+                        kinds.insert(kinds.begin(), "CAREER");
+                    const int back = static_cast<int>(kinds.size()) - 1;
+                    const int kind = choose("GAME MENU", kinds, std::min(sKind, back), true);
+                    if(kind < 0 || kind == back)
                         continue;
                     sKind = kind;
-                    if(kind == 1)
+                    if(kind == back - 1)
                         picked = MainTrial;
+                    if(kind == back - 3)
+                        picked = MainCareer;
                 }
                 freeImages();
                 return picked;
@@ -1737,6 +1749,8 @@ namespace WiiFrontEnd
 #include "WiiOnline.inl"
 #endif
 
+#include "WiiCareer.inl"
+
     GameMode menu(GameState& gs)
     {
         WiiSound::init();
@@ -1792,8 +1806,18 @@ namespace WiiFrontEnd
         }
 
         WiiGX::Renderer::getInstance().setClearColor(0, 0, 0, 255);
+        static bool sInCareer = false;
         for(;;)
         {
+            if(sInCareer)
+            {
+                if(careerMenu(gs))
+                {
+                    freeImages();
+                    return sMode = ModeRaceSingle;
+                }
+                sInCareer = false;
+            }
             bool changed = false;
             const MainRow picked = mainScreen(gs, changed);
             if(changed)
@@ -1807,6 +1831,7 @@ namespace WiiFrontEnd
             case MainChampionship: sMode = ModeRaceChampionship; break;
             case MainTrial: sMode = ModeRaceTimetrial; break;
             case MainRecords: recordsScreen(gs); continue;
+            case MainCareer: sInCareer = true; continue;
             case MainOptions: optionsScreen(sChoice); saveChoice(sChoice, drivers); continue;
 #if defined(POWERSLIDE_ONLINE)
             case MainOnline:

@@ -1,6 +1,7 @@
 
 #include <functional>
 #include "../gamelogic/Formation.h"
+#include "../gamelogic/DirtCareer.h"
 #include "BaseRaceMode.h"
 
 #include "../CameraMan.h"
@@ -512,7 +513,10 @@ void BaseRaceMode::initScene(LoaderListener* loaderListener)
             GameState& gs = mModeContext.mGameState;
             std::vector<std::string> players(1, gs.getPlayerCar().getCharacterName());
             std::vector<size_t> slots;
-            const std::vector<std::string> drivers = RacingGridGeneration().generate(gs, players, slots);
+            std::vector<std::string> drivers = RacingGridGeneration().generate(gs, players, slots);
+            if(DirtCareer::race().on)
+                for(size_t q = 0; q < drivers.size() && q < DirtCareer::race().rivals.size(); ++q)
+                    drivers[q] = DirtCareer::race().rivals[q].skin;
             gs.setAICharacters(drivers);
             for(size_t q = 0; q < gs.getAICountInRace(); ++q)
             {

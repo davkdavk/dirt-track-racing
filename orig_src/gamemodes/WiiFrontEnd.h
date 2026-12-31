@@ -36,6 +36,8 @@ namespace WiiFrontEnd
 
     void raceStarting(const GameState& gameState);
     bool mirror();
+    // A race of the career is over: the cars as they came in, 0 for the player's.
+    void careerRaceOver(const GameState& gameState, const std::vector<int>& order, float bestLap, int laps);
     const float kMirrorX = 212.0f, kMirrorY = 12.0f, kMirrorWide = 200.0f, kMirrorHigh = 52.0f;
     bool yellowFlags();// the player wants them
     bool raceMenuOpen();// the race goes on behind it, which only happens in a network game

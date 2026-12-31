@@ -1,4 +1,5 @@
 #include "Formation.h"
+#include "DirtCareer.h"
 #include "../GameState.h"
 #include "../mesh/StaticMeshProcesser.h"
 #include "../physics/PhysicsVehicle.h"
@@ -269,8 +270,14 @@ namespace Formation
         {
             Place p;
             p.vehicle = vehicleOf(gs, q);
-            p.lane = q % wide;
-            p.row = q / wide;
+            size_t slot = q;
+            if(DirtCareer::race().on)
+            {
+                const size_t own = DirtCareer::race().place;
+                slot = q == count - 1 ? own : q < own ? q : q + 1;
+            }
+            p.lane = slot % wide;
+            p.row = slot / wide;
             p.pace = sSpeed;
             p.now = p.behind = 0.0f;
             p.placed = false;
@@ -365,6 +372,18 @@ namespace Formation
         if(!gs.getRaceStarted())
             return;
         ++sSinceYellow;
+        if(DirtCareer::race().on)
+            if(const PhysicsVehicle* const own = gs.getPlayerCar().getPhysicsVehicle())
+            {
+                // A knock changes the speed far quicker than the engine or the brakes can.
+                static Ogre::Vector3 sBefore = Ogre::Vector3::ZERO;
+                Ogre::Vector3 now = own->getLinearImpulse() * own->getVehicleSetup().mChassisInvMass;
+                now.y = 0.0f;
+                const float jump = (now - sBefore).length();
+                if(sSinceYellow > 1 && jump > 0.25f)
+                    DirtCareer::race().hits += (jump - 0.25f) * kSteps;
+                sBefore = now;
+            }
         if(sWaiting > 0 && --sWaiting == 0 && !gs.getRaceFinished())
             startYellow(gs);
         // White for the last round of the first car, and checkered at the end of the player's.
