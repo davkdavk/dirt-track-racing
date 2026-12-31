@@ -399,9 +399,9 @@ namespace
         const float step = board.size() > 11 ? 18.4f : 26.0f, size = board.size() > 11 ? 13.0f : 16.0f;
         rect(kLeft - 6, 60, kRight - kLeft + 12, 32.0f + board.size() * step, kDark);
         text(Small, 76, 66, 14, "PLAYER", kDim);
-        text(Small, 290, 66, 14, "CAR", kDim);
-        text(Small, 494, 66, 14, "TIME", kDim, Right);
-        text(Small, kRight - 4, 66, 14, "BEST LAP", kDim, Right);
+        text(Small, style() ? 258 : 290, 66, 14, "CAR", kDim);
+        text(Small, style() ? 486 : 494, 66, 14, "TIME", kDim, Right);
+        text(Small, kRight - 4, 66, style() ? 12 : 14, "BEST LAP", kDim, Right);
         for(size_t i = 0; i < board.size(); ++i)
         {
             const OnlineResult& r = board[i];
@@ -411,10 +411,10 @@ namespace
             if(board.size() <= 11)
                 tableRow(y, r.me);
             text(Small, 62, y, size, number(i + 1), colour, Right);
-            fitText(Small, 76, y, size, 206, r.name.empty() ? driverTitle(driver) : plain(r.name), colour);
-            fitText(Small, 290, y, size, 118, carTitle(gs, driver), colour);
-            text(Small, 494, y, size, r.total > 0.0f ? clock(r.total) : "DNF", colour, Right);
-            text(Small, kRight - 4, y, size, clock(r.best), colour, Right);
+            fitText(Small, 76, y, size, style() ? 174 : 206, r.name.empty() ? driverTitle(driver) : plain(r.name), colour);
+            fitText(Small, style() ? 258 : 290, y, size, style() ? 116 : 118, carTitle(gs, driver), colour);
+            fitText(Small, style() ? 486 : 494, y, size, style() ? 98 : 104, r.total > 0.0f ? clock(r.total) : "DNF", colour, Right);
+            fitText(Small, kRight - 4, y, size, style() ? 98 : 104, clock(r.best), colour, Right);
         }
     }
 

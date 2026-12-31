@@ -78,7 +78,9 @@ namespace WiiFrontEnd
         void fitText(Font font, float x, float y, float size, float room, const std::string& value, u32 colour, Align align = Left)
         {
             const float wide = textWidth(font, value, size);
-            const float fitted = wide > room ? size * room / wide : size;
+            float fitted = wide > room ? size * room / wide : size;
+            while(fitted > 5.0f && textWidth(font, value, fitted) > room)
+                fitted *= 0.96f;
             text(font, x, y + (size - fitted) / 2, fitted, value, colour, align);
         }
 
@@ -979,7 +981,7 @@ namespace WiiFrontEnd
                 fitText(Small, 76, y, 16, 230, player ? upper(names[i]) : driverTitle(names[i]), colour);
                 smallCar(gs, drivers[i], 316, y);
                 fitText(Small, style() ? 330 : 380, y, 16, style() ? 140 : 120, carTitle(gs, drivers[i]), colour);
-                text(Small, kRight - 6, y, 16, clock(time), colour, Right);
+                fitText(Small, kRight - 6, y, 16, 112, clock(time), colour, Right);
             }
             const float hot = gs.getSTRRacetimes().getFloatValue("emergent gun times", track);
             if(hot > 0.0f)
@@ -1454,7 +1456,7 @@ namespace WiiFrontEnd
                     fitText(Small, 499, 286, 11, 176, name, here == Track ? kOrange : kWhite, Center);
                     if(!trial)
                     {
-                        setting(x, 152, 140, "NUMBER OF LAPS", number(c.laps), here == Laps);
+                        setting(x, 152, 140, "NUM LAPS", number(c.laps), here == Laps);
                         setting(x, 201, 140, "OPPONENTS", number(c.opponents), here == Opponents);
                         setting(x, 252, 140, "AI DIFFICULTY", kLevels[c.level], here == Level);
                     }
@@ -1920,9 +1922,9 @@ namespace WiiFrontEnd
             title("RESULTS", trackTitle(gs, trackIndex(gs.getTrackName())));
             rect(kLeft - 6, 60, kRight - kLeft + 12, 32.0f + board.size() * step, kDark);
             text(Small, 76, 66, 14, "DRIVER", kDim);
-            text(Small, 290, 66, 14, "CAR", kDim);
-            text(Small, 494, 66, 14, "TIME", kDim, Right);
-            text(Small, kRight - 4, 66, 14, "BEST LAP", kDim, Right);
+            text(Small, style() ? 258 : 290, 66, 14, "CAR", kDim);
+            text(Small, style() ? 486 : 494, 66, 14, "TIME", kDim, Right);
+            text(Small, kRight - 4, 66, style() ? 12 : 14, "BEST LAP", kDim, Right);
             for(size_t i = 0; i < board.size(); ++i)
             {
                 const finishBoardElement& e = board[i];
@@ -1930,10 +1932,10 @@ namespace WiiFrontEnd
                 const u32 colour = e.mIsPlayer ? kOrange : kWhite;
                 tableRow(y, e.mIsPlayer, step - 1.0f);
                 text(Small, 62, y, size, number(i + 1), colour, Right);
-                fitText(Small, 76, y, size, 206, driverTitle(e.mCharName), colour);
-                fitText(Small, 290, y, size, 118, carTitle(gs, e.mCharName), colour);
-                text(Small, 494, y, size, e.mRaceTime > 0.0f ? clock(e.mRaceTime) : "DNF", colour, Right);
-                text(Small, kRight - 4, y, size, clock(e.mBestLapTime), colour, Right);
+                fitText(Small, 76, y, size, style() ? 174 : 206, driverTitle(e.mCharName), colour);
+                fitText(Small, style() ? 258 : 290, y, size, style() ? 116 : 118, carTitle(gs, e.mCharName), colour);
+                fitText(Small, style() ? 486 : 494, y, size, style() ? 98 : 104, e.mRaceTime > 0.0f ? clock(e.mRaceTime) : "DNF", colour, Right);
+                fitText(Small, kRight - 4, y, size, style() ? 98 : 104, clock(e.mBestLapTime), colour, Right);
             }
             buttons(options, choice);
             endScreen();
