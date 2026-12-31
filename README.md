@@ -1,7 +1,7 @@
 # Dirt Track Racing
 
 An open source engine for *Dirt Track Racing*, *Dirt Track Racing 2* and *Leadfoot* by Ratbag, for Windows, Linux, Wii and Xbox 360.
-The handling and the computer drivers are worked out from each game's own program. In progress: single races, time trials and races over a network work, a career is not there yet.
+The handling and the computer drivers are worked out from each game's own program. Single races, time trials, a career and races over a network work. The career's prizes, points, heats, mains, shops, repairs and sponsors go by the games' own files and programs. How fast a car wears out, what a worn one loses and the dates of the events are guesses.
 
 `pc/` has what Windows and Linux need: `make -C pc` builds it for the machine it runs on, with SDL2. `x360/` is the Xbox 360's part, and the
 Makefile here builds for the Wii.

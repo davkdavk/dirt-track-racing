@@ -122,6 +122,7 @@ void GameModeSwitcher::startWiiRace(GameMode mode)
 #if defined(POWERSLIDE_ONLINE)
     if(mode == ModeRaceMulti)
     {
+        DirtData::setWetness(0.5f);// the same for everybody
         const CommonIncludes::shared_ptr<MultiPlayerMode> race = std::make_shared<MultiPlayerMode>(mContext, WiiFrontEnd::onlineController());
         mPlayerMode = race;
         race->initData(this);

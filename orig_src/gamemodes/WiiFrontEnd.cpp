@@ -33,11 +33,11 @@
 #endif
 // Shown under the title, so that there is no doubt which one is running. Goes up with every one handed out.
 #if defined(PC)
-#define VERSION "PC TEST 4"
+#define VERSION "PC TEST 5"
 #elif defined(X360)
-#define VERSION "TEST 8"
+#define VERSION "TEST 9"
 #else
-#define VERSION "BUILD 7"
+#define VERSION "BUILD 8"
 #endif
 #if defined(X360)
 #include "../../x360/xenos_video.h"
@@ -1172,7 +1172,7 @@ namespace WiiFrontEnd
                         text(Big, 320, y + (step - 28) / 2, 21, names[i], i == row ? kWhite : kDim, Center);
                     }
                 }
-                if(!back)
+                if(!back && name == "MAIN MENU")
                 {
                     onTheWhite(false);
                     if(style())

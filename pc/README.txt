@@ -1,4 +1,4 @@
-DIRT TRACK RACING for Windows and Linux (test 4)
+DIRT TRACK RACING for Windows and Linux (test 5)
 Dirt Track Racing and Dirt Track Racing 2 in one program.
 
 1. Unzip it to a folder of its own, not into the game's.
@@ -18,6 +18,10 @@ KEYS
   F11              full screen on or off
   F12              save a picture
 An Xbox pad, or any other that SDL knows, works too.
+
+CAREER is under GAME. Buy a car first, in SHOP, and then enter an event of its
+class in RACE SCHEDULE. It is kept in career.txt and dtr2_career.txt beside the
+program, after every event.
 
 MULTIPLAYER needs a Dirt Track server. One at home is found by itself. For any
 other, type its address under SERVER, such as thadav.com. PCs, the Xbox 360

@@ -244,13 +244,26 @@ namespace Formation
         const float slower = which == 2 ? 1.0f : which == 1 ? 0.8f : 0.65f;
         sHeight = which == 2 ? 4.8f : which == 1 ? 2.9f : 4.3f;
         const std::string in = "rolling start", under = "yellow flag";
-        const float left = s.number(in, "left fraction", 0.6f), right = s.number(in, "right fraction", 0.7f);
+        float left = s.number(in, "left fraction", 0.6f), right = s.number(in, "right fraction", 0.7f);
         sSpacing = s.number(in, "forward spacing", 50.0f);
         sSpeed = s.number(in, "speed", 140.0f) * slower;
         sTime = s.number(in, "time", 6.0f);
         sMoveAhead = s.number(in, "movement lookahead", 160.0f);
         sFaceAhead = s.number(in, "facing lookahead", 220.0f);
         const int wide = std::min(std::max(static_cast<int>(s.number(in, "car width", 2.0f)), 1), 10);
+        // On the narrow tracks the numbers put the cars into one another.
+        float across = 0.0f;
+        for(size_t i = 0; i < sMiddle.size(); ++i)
+            across += sMiddle[i].left.length() / sMiddle.size();
+        if(wide > 1 && across > 1.0f)
+        {
+            const float least = 12.0f * (wide - 1) / across, middle = (left + right) * 0.5f;
+            if(right - left < least)
+            {
+                left = std::max(middle - least * 0.5f, 0.05f);
+                right = std::min(left + least, 0.95f);
+            }
+        }
         sYellowSpacing = s.number(under, "spacing", 40.0f);
         sYellowSpeed = s.number(under, "speed", 120.0f) * slower;
         sYellowMove = s.number(under, "movement lookahead", 100.0f);
