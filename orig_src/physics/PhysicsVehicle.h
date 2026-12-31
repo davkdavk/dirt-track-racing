@@ -111,6 +111,8 @@ public:
     void zeroImpulses();
     // Before the start: a car may come down on its wheels, but goes nowhere.
     void holdStill();
+    // Some part of the way round to face this way, without a spin of its own.
+    void turnTowards(float yaw, float part);
     void pushAside(const Ogre::Vector3& push) {mImpulseLinearInc += push;}
     void hitByCar(const Ogre::Vector3& rotAxis, const Ogre::Vector3& impulse);
     void pressOfAir();

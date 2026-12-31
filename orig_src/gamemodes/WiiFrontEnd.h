@@ -35,6 +35,7 @@ namespace WiiFrontEnd
     void checkFiles(const GameState& gameState);
 
     void raceStarting(const GameState& gameState);
+    bool yellowFlags();// the player wants them
     bool raceMenuOpen();// the race goes on behind it, which only happens in a network game
     // Once per frame, after the race itself is drawn.
     void raceFrame(GameState& gameState, int position, int cars, const StaticMeshProcesser& track);

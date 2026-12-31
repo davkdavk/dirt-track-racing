@@ -388,6 +388,21 @@ void PhysicsVehicle::holdStill()
     mImpulseRot = (mImpulseRot - up * up.dotProduct(mImpulseRot)) * 0.95f;
 }
 
+void PhysicsVehicle::turnTowards(float yaw, float part)
+{
+    Ogre::Matrix3 rot;
+    mVehicleSetup.mCarRot.ToRotationMatrix(rot);
+    const Ogre::Vector3 up(rot[0][1], rot[1][1], -rot[2][1]);
+    // Its nose is at -z.
+    float off = yaw - atan2f(rot[0][2], rot[2][2]);
+    while(off > 3.14159265f) off -= 6.2831853f;
+    while(off < -3.14159265f) off += 6.2831853f;
+    Ogre::Quaternion turn;
+    turn.FromAngleAxis(Ogre::Radian(off * part), Ogre::Vector3::UNIT_Y);
+    mVehicleSetup.mCarRot = turn * mVehicleSetup.mCarRot;
+    mImpulseRot = mImpulseRot - up * up.dotProduct(mImpulseRot);
+}
+
 void PhysicsVehicle::reposition()
 {
     mChassis->setPosition(mVehicleSetup.mCOGGlobal);

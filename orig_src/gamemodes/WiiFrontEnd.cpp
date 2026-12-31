@@ -1,6 +1,7 @@
 #if defined(WII_NATIVE_ASSET_PIPELINE)
 
 #include "WiiFrontEnd.h"
+#include "../gamelogic/Formation.h"
 #include "../../wii_stubs/WiiFiles.h"
 #include "../../wii_stubs/DirtData.h"
 
@@ -367,7 +368,9 @@ namespace WiiFrontEnd
         {
             int track, driver, level, opponents, laps, gears, units;
             int champLevel, champDriver;
+            int wet, flags, mirror;// wet from 0 to 4
         };
+        const char* const kWetness[] = {"VERY DRY", "DRY", "NORMAL", "WET", "VERY WET"};
         Choice sChoice;
 
         // The championship under way. Its races and points are in GameState's Championship.
@@ -391,6 +394,7 @@ namespace WiiFrontEnd
 #else
             fprintf(f, "antialiasing %d\n", WiiGX::Renderer::smooth() ? 1 : 0);
 #endif
+            fprintf(f, "wet %d flags %d mirror %d\n", c.wet, c.flags, c.mirror);
             fclose(f);
         }
 
@@ -432,6 +436,12 @@ namespace WiiFrontEnd
                 if(fscanf(f, " antialiasing %d", &v[0]) == 1)
                     WiiGX::Renderer::setSmooth(v[0] != 0);
 #endif
+                if(fscanf(f, " wet %d flags %d mirror %d", &v[0], &v[1], &v[2]) == 3)
+                {
+                    c.wet = std::min(std::max(v[0], 0), 4);
+                    c.flags = v[1] ? 1 : 0;
+                    c.mirror = v[2] ? 1 : 0;
+                }
             }
             fclose(f);
         }
@@ -487,6 +497,8 @@ namespace WiiFrontEnd
         float sMessageLeft = 0.0f;
         int sPauseRow = 0;
         int sLightStage = 0;
+        bool sRolled = false;
+        int sPosition = 1;
         int sFinishFrames = 0;
         Ogre::Vector3 sLastVelocity;
         int sHitWait = 0;
@@ -758,6 +770,50 @@ namespace WiiFrontEnd
             text(Big, kLeft + 174, kTop, 16, clock(gs.getPlayerCar().getLapUtils().getBestLapTime()), kOrange, Right);
             text(Small, kLeft, kTop + 25, 14, "RECORD", kWhite);
             text(Big, kLeft + 174, kTop + 24, 16, clock(recordTime(gs, gs.getTrackNameAsOriginal())), kWhite, Right);
+        }
+
+        // The flag of the moment, waving in the corner.
+        void drawFlag(GameState& gs)
+        {
+            static const char* const kFiles[] = {"", "green", "yellow", "white", "check"};
+            static int sSaid = 0, sHalf = 0;
+            int steps;
+            const Formation::Flag flag = Formation::flag(steps);
+            if(Formation::rolling())
+                sSaid = sHalf = 0;
+            if(flag != sSaid && !gs.isGamePaused())
+            {
+                sSaid = flag;
+                const int place = sPosition, cars = static_cast<int>(gs.getAICountInRace()) + 1;
+                if(flag == Formation::Green) WiiSound::announce("green flag");
+                if(flag == Formation::Yellow) WiiSound::announce("yellow flag");
+                if(flag == Formation::White) WiiSound::announce("white flag");
+                if(flag == Formation::Checkered) WiiSound::announce(place <= 3 ? "checkered flag" : place > cars / 2 ? "checkered flag bad" : "checkered flag close");
+            }
+            const int laps = static_cast<int>(gs.getLapsCount()), lap = static_cast<int>(gs.getPlayerCar().getLapUtils().getCurrentLap());
+            if(!sHalf && laps >= 4 && lap == laps / 2 + 1 && gs.getRaceStarted() && flag == Formation::None)
+            {
+                sHalf = 1;
+                WiiSound::announce("half way");
+            }
+            if(flag == Formation::None)
+                return;
+            const Image* const cloth = load("misc/flag_" + std::string(kFiles[flag]) + "_m_4.tex");
+            if(!cloth)
+                return;
+            const float x = 420, y = 20, w = 70, h = 48;
+            rect(x - 4, y - 4, 4, 92, 0xC8C8C8FF);
+            const int kStrips = 14;
+            for(int i = 0; i < kStrips; ++i)
+            {
+                // The far end moves the most.
+                const float a = static_cast<float>(i) / kStrips, b = static_cast<float>(i + 1) / kStrips, t = steps * 0.16f;
+                const float up = sinf(t - a * 6.0f) * 7.0f * a;
+                const u32 light = static_cast<u32>(225.0f + 30.0f * cosf(t - a * 6.0f));
+                part(cloth, x + w * a, y + up, w / kStrips + 0.6f, h, a * 0.84f, 0.02f, b * 0.84f, 0.98f, light << 24 | light << 16 | light << 8 | 0xFF);
+            }
+            if(flag == Formation::Yellow)
+                text(Big, 320, 124, 20, "YELLOW FLAG", 0xFFD800FF, Center);
         }
 
         void drawStartLights(GameState& gs)
@@ -1172,7 +1228,7 @@ namespace WiiFrontEnd
         // The settings that hold for every race.
         void optionsScreen(Choice& c)
         {
-            enum Option { Gears, Units, Smooth, Shadows, Leave };
+            enum Option { Gears, Units, Smooth, Shadows, Flags, Mirror, Leave };
             std::vector<Option> rows;
             rows.push_back(Gears);
             rows.push_back(Units);
@@ -1180,8 +1236,10 @@ namespace WiiFrontEnd
 #if defined(X360)
             rows.push_back(Shadows);
 #endif
+            if(WiiFiles::game() < 2)
+                rows.push_back(Flags);
             rows.push_back(Leave);
-            static const char* const kNames[] = {"TRANSMISSION", "SPEED IN", "ANTIALIASING", "CAR SHADOWS", "BACK"};
+            static const char* const kNames[] = {"TRANSMISSION", "SPEED IN", "ANTIALIASING", "CAR SHADOWS", "YELLOW FLAGS", "REAR VIEW MIRROR", "BACK"};
             const int last = static_cast<int>(rows.size()) - 1;
             int row = 0;
             for(;;)
@@ -1201,6 +1259,8 @@ namespace WiiFrontEnd
                     {
                     case Gears: c.gears = !c.gears; break;
                     case Units: c.units = !c.units; break;
+                    case Flags: c.flags = !c.flags; break;
+                    case Mirror: c.mirror = !c.mirror; break;
 #if defined(X360)
                     case Smooth: XenosVideo::setAntialiasing(cycle(XenosVideo::antialiasing(), by, 0, 2)); break;
                     case Shadows: XenosVideo::setRealShadows(!XenosVideo::realShadows()); break;
@@ -1224,6 +1284,8 @@ namespace WiiFrontEnd
                     {
                     case Gears: value = c.gears ? "AUTOMATIC" : "MANUAL"; break;
                     case Units: value = c.units ? "KM/H" : "MPH"; break;
+                    case Flags: value = c.flags ? "ON" : "OFF"; break;
+                    case Mirror: value = c.mirror ? "ON" : "OFF"; break;
 #if defined(X360)
                     case Smooth: value = XenosVideo::antialiasing() == 0 ? "OFF" : XenosVideo::antialiasing() == 1 ? "2X" : "4X"; break;
                     case Shadows: value = XenosVideo::realShadows() ? "REAL" : "SIMPLE"; break;
@@ -1373,7 +1435,7 @@ namespace WiiFrontEnd
         // The first screen of a race: the track, and how many and how good the others are. False to go back.
         bool trackScreen(GameState& gs, bool trial, int& row)
         {
-            enum Row { Track, Laps, Opponents, Level, Continue, Leave };
+            enum Row { Track, Laps, Opponents, Level, Wetness, Continue, Leave };
             std::vector<Row> rows;
             rows.push_back(Track);
             if(!trial)
@@ -1381,6 +1443,8 @@ namespace WiiFrontEnd
                 rows.push_back(Laps);
                 rows.push_back(Opponents);
                 rows.push_back(Level);
+                if(WiiFiles::game() < 2)
+                    rows.push_back(Wetness);
             }
             rows.push_back(Continue);
             rows.push_back(Leave);
@@ -1412,6 +1476,7 @@ namespace WiiFrontEnd
                     case Track: c.track = cycle(c.track, by, 0, static_cast<int>(trackCount()) - 1); ++seen; break;
                     case Laps: c.laps = cycle(c.laps, by, 1, 50); break;
                     case Opponents: c.opponents = cycle(c.opponents, by, 3, 15); break;
+                    case Wetness: c.wet = cycle(c.wet, by, 0, 4); break;
                     default: c.level = cycle(c.level, by, 0, 3); break;
                     }
                     WiiSound::play(WiiSound::MenuMove);
@@ -1459,6 +1524,7 @@ namespace WiiFrontEnd
                         setting(x, 152, 140, "NUM LAPS", number(c.laps), here == Laps);
                         setting(x, 201, 140, "OPPONENTS", number(c.opponents), here == Opponents);
                         setting(x, 252, 140, "AI DIFFICULTY", kLevels[c.level], here == Level);
+                        setting(x, 304, 140, "TRACK WETNESS", kWetness[c.wet], here == Wetness);
                     }
                     item(499, 336, "CONTINUE", here == Continue, Center);
                     item(499, 370, "BACK", here == Leave, Center);
@@ -1482,7 +1548,13 @@ namespace WiiFrontEnd
                     {
                         setting(x + 8, 222, 110, "NUM LAPS", number(c.laps), here == Laps);
                         setting(x + 137, 222, 120, "NUM OPPONENTS", number(c.opponents), here == Opponents);
-                        setting(x + 8, 272, 249, "AI DIFFICULTY", kLevels[c.level], here == Level);
+                        if(WiiFiles::game() < 2)
+                        {
+                            setting(x + 8, 272, 110, "AI DIFFICULTY", kLevels[c.level], here == Level);
+                            setting(x + 137, 272, 120, "TRACK WETNESS", kWetness[c.wet], here == Wetness);
+                        }
+                        else
+                            setting(x + 8, 272, 249, "AI DIFFICULTY", kLevels[c.level], here == Level);
                     }
                     item(x + 8, 345, "CONTINUE", here == Continue, Left);
                     item(x + 8, 381, "BACK", here == Leave, Left);
@@ -1651,6 +1723,7 @@ namespace WiiFrontEnd
             // A trial always has the handling and the speedway of the first level, so that times compare.
             gs.setRaceParameters(trackName(c.track), static_cast<AIStrength>(trial ? 0 : c.level), c.laps);
             gs.setAICountInRace(trial ? 0 : c.opponents);
+            DirtData::setWetness(trial ? 0.5f : c.wet * 0.25f);
             checkFiles(gs);
             saveChoice(c, drivers);
             return true;
@@ -1688,6 +1761,10 @@ namespace WiiFrontEnd
             Choice& c = sChoice;
             c.track = trackIndex(gs.getTrackName());
             c.driver = c.champDriver = 0;
+            // As the games have them.
+            c.wet = 2;
+            c.flags = WiiFiles::game() == 1 ? 1 : 0;
+            c.mirror = 0;
             for(size_t i = 0; i < drivers.size(); ++i)
                 if(lower(drivers[i]) == lower(gs.getPlayerCar().getCharacterName()))
                     c.driver = static_cast<int>(i);
@@ -1767,6 +1844,8 @@ namespace WiiFrontEnd
         sMessageLeft = 4.0f;
     }
 
+    bool yellowFlags() { return sChoice.flags != 0; }
+
     void raceStarting(const GameState& gs)
     {
         freeImages();
@@ -1775,6 +1854,7 @@ namespace WiiFrontEnd
         sMessage.clear();
         sPauseRow = 0;
         sLightStage = 0;
+        sRolled = WiiFiles::game() < 2 && sMode != ModeRaceMulti && sMode != ModeRaceTimetrial;
         sFinishFrames = 0;
         sLapTimes.clear();
         sSplit = 0.0f;
@@ -1849,7 +1929,13 @@ namespace WiiFrontEnd
         if(sMode == ModeRaceTimetrial)
             drawTrialTimes(gs);
         else
-            drawStartLights(gs);
+        {
+            sPosition = position;
+            if(!sRolled)
+                drawStartLights(gs);
+            if(WiiFiles::game() < 2 && !online)
+                drawFlag(gs);
+        }
         if(online && !gs.getRaceStarted() && gs.getBeforeStartTimerTime() < 200)
             text(Big, 320, 60, 20, "WAITING FOR THE START", kWhite, Center);
         if(online && sOnline.done && !gs.getRaceFinished())

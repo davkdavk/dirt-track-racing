@@ -586,6 +586,72 @@ namespace DirtData
         return out;
     }
 
+    Parts shopParts(const std::string& skin, int shop)
+    {
+        Parts p;
+        Settings s;
+        if(!settings("data/skins/" + skin + "/skin.str", s))
+            return p;
+        const std::string in = printed("shop car %d", shop);
+        p.engine = static_cast<int>(s.number(in, "engine level", 0.0f));
+        p.performance = static_cast<int>(s.number(in, "performance level", 0.0f));
+        p.exhaust = static_cast<int>(s.number(in, "exhaust level", 0.0f));
+        p.carburetor = static_cast<int>(s.number(in, "carburetor level", 0.0f));
+        p.gearbox = static_cast<int>(s.number(in, "gearbox level", 0.0f));
+        p.brakes = static_cast<int>(s.number(in, "brakes level", 0.0f));
+        p.suspension = static_cast<int>(s.number(in, "suspension level", 0.0f));
+        p.tyres = static_cast<int>(s.number(in, "tire width level", 0.0f));
+        p.engineCondition = s.number(in, "engine condition", 1.0f);
+        p.gearboxCondition = s.number(in, "gearbox condition", 1.0f);
+        p.chassisCondition = s.number(in, "chassis condition", 1.0f);
+        return p;
+    }
+
+    namespace { float sWetness = 0.5f; }
+    void setWetness(float wetness) { sWetness = std::min(std::max(wetness, 0.0f), 1.0f); }
+    float wetness() { return sWetness; }
+
+    Effect effectOf(const std::string& car, const Parts& parts)
+    {
+        Effect e = {1.0f, 1.0f, 1.0f, 1.0f};
+        Settings s;
+        if(!settings("data/cars/" + car + "/car.str", s))
+            return e;
+        const auto part = [&s](const std::string& name, int step)
+        {
+            const std::vector<float> all = s.numbers("upgrades", name + " factors");
+            return step <= 0 || all.empty() ? 1.0f : all[std::min<size_t>(step, all.size()) - 1];
+        };
+        const std::string of = printed(" %d", parts.engine);
+        e.power = part("engine", parts.engine) * part("performance" + of, parts.performance) * part("cylinder heads" + of, parts.performance) *
+            part("weight reduction" + of, parts.weight) * part("exhaust", parts.exhaust) * part("carburetor", parts.carburetor) * part("gearbox", parts.gearbox);
+        e.width = part("tire width", parts.tyres);
+        e.brakes = part("brake", parts.brakes);
+        // Soft tyres hold better, and a tyre does best with much air on a dry track and little on a wet one.
+        const std::vector<float> kinds = s.numbers("", "tyre compounds effect");
+        if(!kinds.empty())
+            e.grip = kinds[std::min<size_t>(std::max(parts.compound, 0), kinds.size() - 1)];
+        const float air = (std::min(std::max(parts.pressure, 4), 20) - 4) / 16.0f;
+        if(WiiFiles::game() == 1)
+            e.grip *= 1.005f - 0.01f * fabsf(air - sWetness);
+        else
+            e.grip *= 1.025f - 0.05f * fabsf(1.0f - sWetness - air);
+        return e;
+    }
+
+    namespace
+    {
+        Parts sPlayerParts;
+        bool sHasPlayerParts = false;
+    }
+    void setPlayerParts(const Parts* parts)
+    {
+        sHasPlayerParts = parts != NULL;
+        if(parts)
+            sPlayerParts = *parts;
+    }
+    const Parts* playerParts() { return sHasPlayerParts ? &sPlayerParts : NULL; }
+
     bool settings(const std::string& path, Settings& out)
     {
         std::string text;
@@ -624,6 +690,27 @@ namespace DirtData
     }
 
     float turnBack() { return sLanes.turnBack; }
+
+    bool middleOf(const std::string& folder, std::vector<MiddlePoint>& out)
+    {
+        std::vector<Point> p;
+        if(!readMiddle(folder, p))
+            return false;
+        out.resize(p.size());
+        for(size_t i = 0; i < p.size(); ++i)
+        {
+            for(int k = 0; k < 3; ++k)
+                out[i].v[k] = p[i].at[k];
+            out[i].v[3] = p[i].wide;
+        }
+        return true;
+    }
+
+    void filesIn(const std::string& start, std::vector<std::string>& paths)
+    {
+        if(sSource)
+            sSource->list(start, paths);
+    }
 
     float laneGrip(float x, float z)
     {

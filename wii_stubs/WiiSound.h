@@ -26,6 +26,8 @@ namespace WiiSound
 
     void init();
     void play(Effect effect, float volume = 1.0f);
+    // The announcer says one of the things that the game has for this. Nothing if it has none.
+    void announce(const std::string& about);
     void playSurfaceHit(int sample, float volume);
 
     // kind is the class of the cars, such as "late model". Every class has four recordings of its engine.

@@ -49,9 +49,36 @@ namespace DirtData
     std::string anySkin();
     bool settings(const std::string& path, Settings& out);
 
+    // What is fitted to a car: the steps of its upgrades, as the shops of the games have them, and how worn it is.
+    struct Parts
+    {
+        int engine, performance, exhaust, carburetor, gearbox, brakes, suspension, tyres, weight;
+        int compound;// of the tyres, from 0, soft, to 4, hard
+        int pressure;// in them, from 4 to 20
+        float engineCondition, gearboxCondition, chassisCondition;
+        Parts() : engine(0), performance(0), exhaust(0), carburetor(0), gearbox(0), brakes(0), suspension(0), tyres(0), weight(0),
+            compound(2), pressure(12), engineCondition(1.0f), gearboxCondition(1.0f), chassisCondition(1.0f) {}
+    };
+    // What it comes with. shop 0 is the one for a quick race.
+    Parts shopParts(const std::string& skin, int shop);
+    // What that does to the car, as parts of what is in its own file.
+    struct Effect { float power, width, brakes, grip; };
+    Effect effectOf(const std::string& car, const Parts& parts);
+    // The player's own, instead of the shop's. NULL for the shop's.
+    void setPlayerParts(const Parts* parts);
+    const Parts* playerParts();
+    // How wet the track is, from 0 to 1. Set it before the cars are made: how well their tyres hold goes by it.
+    void setWetness(float wetness);
+    float wetness();
+
     // Dirt Track Racing 2: how well the track holds, by how far round it and how far out a car is. 1 in the other games.
     void useTrack(const std::string& folder);
     float laneGrip(float x, float z);// left hand
+    // The middle of a track from its start, left hand: x, height, z and how wide. False if the game does not say.
+    struct MiddlePoint { float v[4]; };
+    bool middleOf(const std::string& folder, std::vector<MiddlePoint>& out);
+    // The files whose paths start with this.
+    void filesIn(const std::string& start, std::vector<std::string>& paths);
     float turnBack();// how much harder a car can be turned back out of a slide
 
     // True if the path is one that is made here; the bytes stay until the next one is asked for.

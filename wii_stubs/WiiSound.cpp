@@ -21,7 +21,7 @@ namespace WiiSound
         struct Sample { void* data; u32 size; int rate; };
         typedef std::map<std::string, Sample> Samples;
 
-        enum Voices { VoiceEngine = 0, EngineVoices = 4, VoiceOther = 4, OtherVoices = 4, VoiceSurface = 8, VoiceHit = 9, VoiceCrash = 10, VoiceEffect = 11 };
+        enum Voices { VoiceEngine = 0, EngineVoices = 4, VoiceOther = 4, OtherVoices = 4, VoiceSurface = 8, VoiceHit = 9, VoiceCrash = 10, VoiceEffect = 11, VoiceAnnouncer = 12 };
 
         bool sReady = false;
         bool sRace = false;
@@ -161,6 +161,28 @@ namespace WiiSound
         const bool crash = effect == Crash || effect == BigCrash;
         once(crash ? VoiceCrash : VoiceEffect, get(sEffects, files[effect]), crash ? volume * 0.6f :
             effect <= Go ? volume * 0.35f : volume * 0.8f);
+    }
+
+    void announce(const std::string& about)
+    {
+        if(!sReady)
+            return;
+        std::vector<std::string> all;
+        DirtData::filesIn("data/sfx/announcer/" + about + "/", all);
+        if(all.empty() && there("sfx/announcer/" + about + ".its"))
+            all.push_back("data/sfx/announcer/" + about + ".its");
+        if(all.empty())
+            return;
+        static unsigned int sTurn = 0;
+        sTurn = sTurn * 1103515245u + 12345u + static_cast<unsigned int>(gettime());
+        const std::string& file = all[(sTurn >> 16) % all.size()];
+        // One at a time, as they are long.
+        static Samples sSaid;
+        ASND_StopVoice(VoiceAnnouncer);
+        for(Samples::iterator i = sSaid.begin(); i != sSaid.end(); ++i)
+            free(i->second.data);
+        sSaid.clear();
+        once(VoiceAnnouncer, get(sSaid, file.substr(5)), 0.75f);
     }
 
     void playSurfaceHit(int sample, float volume)

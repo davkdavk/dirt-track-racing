@@ -78,7 +78,8 @@ struct InitialVehicleSetup
 
     Ogre::Real mFrontWheelDrive;
 
-    Ogre::Real mAccelerationFactor;
+    Ogre::Real mAccelerationFactor, mAccelerationBase;//the second is without what is fitted
+    Ogre::Real mTyreGrip;
 
     Ogre::Real mVelocityScale;
 

@@ -595,7 +595,7 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
     const Ogre::Real wholeImpulse = vehicle.mImpulseLinear.length();
     const Ogre::Real straight = wholeImpulse > 0.0001f ? ahead.dotProduct(vehicle.mImpulseLinear) / wholeImpulse : 0.0f;
     // Dirt Track Racing 2: the track is not the same in all of its width, and a car that goes sideways has less grip.
-    Ogre::Real groundFront = 1.0f, groundRear = 1.0f;
+    Ogre::Real groundFront = v.mTyreGrip, groundRear = v.mTyreGrip;
     const Ogre::Real aside = wholeImpulse > 0.0001f ? right.dotProduct(vehicle.mImpulseLinear) / wholeImpulse * std::min(speed, 1.0f) : 0.0f;
     if(second)
     {
@@ -604,6 +604,8 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
         groundFront = groundRear = DirtData::laneGrip(v.mCarGlobalPos.x, -v.mCarGlobalPos.z) * (1.0f - 2.0f * lost);
         if(groundRear > 1.0f)
             groundRear = (groundRear + 1.0f) * 0.5f;
+        groundFront *= v.mTyreGrip;
+        groundRear *= v.mTyreGrip;
     }
     const Ogre::Real sideways = Ogre::Math::Abs(straight) < 0.75f ? 1.0f - (0.75f - Ogre::Math::Abs(straight)) * hardness * 0.05f : 1.0f;
     const Ogre::Real slower = speed < 1.75f ? 1.1f : speed < 5.0f ? 1.1f - (speed - 1.75f) * 0.08f : 0.84f;

@@ -1,4 +1,5 @@
 
+#include "../gamelogic/Formation.h"
 #include "Physics.h"
 
 #include "../mesh/StaticMeshProcesser.h"
@@ -139,9 +140,17 @@ void Physics::internalTimeStep(GameState& gameState)
 
     if(!gameState.isGamePaused())
     {
+        Formation::step(gameState);
         //process physics
         for (vehicles::iterator i = mVehicles.begin(), j = mVehicles.end(); i != j; ++i)
         {
+            if(Formation::leads())
+            {
+                (*i).second->setThrottle(0.35f);
+                (*i).second->setBrakes(0.0f);
+                (*i).second->setHandBrakes(0.0f);
+                (*i).second->setSteering(0.0f);
+            }
             (*i).second->timeStep(gameState);
             (*i).first->processCamera(gameState);
         }
@@ -159,6 +168,13 @@ void Physics::internalTimeStep(GameState& gameState)
             if(gameState.getRaceStarted())
             {
                 processCollisionsImpulseWeighter((*i).second.get());
+                if(Formation::yellow())
+                    Formation::lead(*(*i).second);
+            }
+            else if(Formation::rolling())
+            {
+                processCollisionsImpulseWeighter((*i).second.get());
+                Formation::lead(*(*i).second);
             }
             else
             {

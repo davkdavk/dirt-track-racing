@@ -219,6 +219,8 @@ void PSBaseCar::initModel(  lua_State * pipeline,
     initialVehicleSetup.mFrontWheelDrive = getCarParameter("", "front wheel drive");
 
     initialVehicleSetup.mAccelerationFactor = getCarParameter("", "acceleration factor");
+    initialVehicleSetup.mAccelerationBase = initialVehicleSetup.mAccelerationFactor;
+    initialVehicleSetup.mTyreGrip = 1.0f;
 
     initialVehicleSetup.mTurnFinish = getCarParameter("", "turn finish");
 
@@ -253,13 +255,32 @@ void PSBaseCar::initModel(  lua_State * pipeline,
             v.mWheelWidth[q] = q >= 2 ? width.x : width.y;
             v.mWheelInertia[q] = v.mWheelRadius[q] * v.mWheelRadius[q] * v.mWheelWidth[q] * inertia;
         }
+        // What the shop has fitted, or the player.
+        Ogre::Real brakes = 1.0f;
+        if(v.mGame < 2)
+        {
+            std::string folder;
+            for(size_t q = 0; q < DirtData::skins().size(); ++q)
+                if(DirtData::skins()[q].folder == characterName)
+                    folder = DirtData::skins()[q].car;
+            const DirtData::Parts* const own = isAI ? NULL : DirtData::playerParts();
+            const DirtData::Effect fitted = DirtData::effectOf(folder, own ? *own : DirtData::shopParts(characterName, 0));
+            v.mAccelerationFactor *= fitted.power;
+            for(int q = 0; q < InitialVehicleSetup::mWheelsAmount; ++q)
+            {
+                v.mWheelWidth[q] *= fitted.width;
+                v.mWheelInertia[q] *= fitted.width;
+            }
+            brakes = fitted.brakes;
+            v.mTyreGrip = fitted.grip;
+        }
         v.mForwardResist = getCarParameter("", "wheel fwd resist");
         v.mSideResist = getCarParameter("", "wheel side resist");
         v.mBrakePart[0] = getCarParameter("", "brake back right");
         v.mBrakePart[1] = getCarParameter("", "brake back left");
         v.mBrakePart[2] = getCarParameter("", "brake front right");
         v.mBrakePart[3] = getCarParameter("", "brake front left");
-        v.mBrakeStrength = getCarParameter("", "brake strength");
+        v.mBrakeStrength = getCarParameter("", "brake strength") * brakes;
         v.mSteerFar = getCarParameter("", "steeringfarangleradians");
         v.mAlignFront = getCarParameter("", "align power front");
         v.mAlignRear = getCarParameter("", "align power rear");

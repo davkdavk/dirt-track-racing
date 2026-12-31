@@ -1,4 +1,5 @@
 
+#include "Formation.h"
 #include "AIUtils.h"
 
 #include "../GameState.h"
@@ -48,7 +49,7 @@ void AIUtils::setAIData(const AIWhole& aiWhole, Ogre::SceneManager* sceneMgr, bo
 
 void AIUtils::performAICorrection(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup, Ogre::int32 afterStartCounter)
 {
-    mBrain.settle(initialVehicleSetup.mAccelerationFactor, physicsAICar->getWheels().getHardness());
+    mBrain.settle(initialVehicleSetup.mGame == 1 ? initialVehicleSetup.mAccelerationBase : initialVehicleSetup.mAccelerationFactor, physicsAICar->getWheels().getHardness());
     mAIWhole.aiImpulseScale = mBrain.power();
     mAIWhole.tractionCoeff = mBrain.reach();
 
@@ -189,7 +190,11 @@ bool AIUtils::rescue(PhysicsVehicleAI* physicsAICar, const GameState& gameState,
         mStill = 0;
         return false;
     }
-    if(++mStill <= 170 || way.squaredLength() < 0.001f)
+    if(Formation::yellow())
+        mStill = 0;
+    if(++mStill == 171)
+        Formation::stopped(gameState);
+    if(mStill <= 170 || way.squaredLength() < 0.001f)
         return false;
     // Not on top of anybody: in a jam, some way further on.
     bool room = false;

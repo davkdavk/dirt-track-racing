@@ -386,12 +386,8 @@ void AILoader::load(GameState& gameState, Ogre::SceneManager* sceneMgr, bool isD
         if(slotIndex < aiWhole.size())
         {
             // The original's three levels, and one above them. The first car is the best, down to the last.
-            // The second game's make for very slow cars at the lower ones, slower than the lap times in its own files, so
-            // there they start higher.
-            static const float kLevels[2][4] = {{0.0f, 0.5f, 1.0f, 1.0f}, {0.45f, 0.78f, 1.0f, 1.0f}};
-            static const float kMores[2][4] = {{0.0f, 0.0f, 0.0f, 0.35f}, {0.0f, 0.0f, 0.1f, 0.4f}};
-            const float* const kLevel = kLevels[WiiFiles::game() == 1 ? 1 : 0];
-            const float* const kMore = kMores[WiiFiles::game() == 1 ? 1 : 0];
+            static const float kLevel[4] = {0.0f, 0.5f, 1.0f, 1.0f};
+            static const float kMore[4] = {0.0f, 0.0f, 0.0f, 0.35f};
             const int chosen = std::min(static_cast<int>(gameState.getAIStrength()), 3);
             const float level = kLevel[chosen], best = (1.0f + level) * 0.5f, worst = level * 0.9f;
             const float place = gameState.getAICountInRace() > 1 ? static_cast<float>(w) / static_cast<float>(gameState.getAICountInRace() - 1) : 0.0f;

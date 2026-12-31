@@ -1,4 +1,5 @@
 
+#include "../gamelogic/Formation.h"
 #include "BaseRaceMode.h"
 
 #include "../CameraMan.h"
@@ -170,6 +171,12 @@ void BaseRaceMode::initData(LoaderListener* loaderListener)
 #if defined(WII_NATIVE_ASSET_PIPELINE)
     if(mModeContext.getGameModeSwitcher()->getMode() != ModeRaceMulti)//there the other cars are still to come
         WiiFrontEnd::raceStarting(mModeContext.mGameState);
+    // The first games' races start rolling. Those over the net do not, as all the cars there have to start alike.
+    {
+        const int mode = mModeContext.getGameModeSwitcher()->getMode();
+        Formation::begin(mModeContext.mGameState, mode != ModeRaceMulti && mode != ModeRaceTimetrial,
+            mode != ModeRaceMulti && mode != ModeRaceTimetrial && WiiFrontEnd::yellowFlags());
+    }
     mModeContext.mGameState.resetBeforeStartTimer();
 #endif
 
@@ -542,6 +549,7 @@ void BaseRaceMode::initScene(LoaderListener* loaderListener)
 
 void BaseRaceMode::clearScene()
 {
+    Formation::end();
 #if defined(WII_NATIVE_ASSET_PIPELINE)
     if(mModeContext.getGameModeSwitcher()->getMode() == ModeRaceTimetrial)
         mTrialGhost.saveIfNew(mModeContext.getGameState().getDataDir());
@@ -1295,7 +1303,7 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
         // The lights change at 0.2, 4.2 and 6.2 seconds. A time trial has none.
         const bool trial = mModeContext.getGameModeSwitcher()->getMode() == ModeRaceTimetrial;
         if(!mModeContext.mGameState.getRaceStarted() && !mModeContext.mGameState.isGamePaused() &&
-            (trial || mModeContext.mGameState.getBeforeStartTimerTime() > 6200))
+            (trial || (Formation::rolling() ? Formation::ready() : mModeContext.mGameState.getBeforeStartTimerTime() > 6200)))
         {
             mModeContext.mGameState.getPlayerCar().raceStarted();
             mModeContext.mGameState.getPlayerCar().getLapUtils().resetLapTimer();

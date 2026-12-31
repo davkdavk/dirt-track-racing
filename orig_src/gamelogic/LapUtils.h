@@ -33,6 +33,8 @@ public:
     Ogre::Real getLapTime()const {return mLapTime;}
     Ogre::Real getBestLapTime()const {return mBestLapTime;}
     Ogre::Real getLapPosition()const {return mLapPosition;}
+    // The car has been put somewhere else before the start.
+    void startElsewhere() { mPrevClosestSegmentInited = false; mIsLapPosInited = false; mCurrentLap = 0; std::fill(mIsPassed.begin(), mIsPassed.end(), false); }
     size_t getCurrentLap()const{return mCurrentLap;}
 
     void setData(   const std::vector<Ogre::Vector3>& pos, 
