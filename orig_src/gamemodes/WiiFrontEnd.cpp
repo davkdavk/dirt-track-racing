@@ -1600,7 +1600,7 @@ namespace WiiFrontEnd
                     float y = 112.0f;
                     for(int i = 0; i < 8; ++i)
                     {
-                        fact(edge, y, names[i], values[i], Right, row == i);
+                        fact(edge, y, names[i], values[i], Right, i <= Paint && row == i);
                         if(!values[i].empty())
                             y += 31.0f;
                     }
