@@ -116,6 +116,8 @@ namespace DirtCareer
     // The next event of a series, and whether the player can go there: empty if so, otherwise why not.
     bool hasNext(int series);
     std::string barred(int series);
+    bool tooWorn(const OwnCar& car);// to race with
+    float wind();                   // of the day, from 0 to 1: it dries the track
     void enter(int series);
     void skip(int series);          // without going there
     int lapsOf(int laps);           // for the length of races that was chosen

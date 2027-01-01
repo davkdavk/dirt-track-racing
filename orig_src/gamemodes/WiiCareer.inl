@@ -834,10 +834,13 @@
                 names.push_back("POINTS STANDINGS");
                 names.push_back("SKIP REST OF EVENT");
                 sMenuNote = trackTitle(gs, trackIndex(e.track)) + "  " + number(m.stage == Qualifying ? 3 : raceLaps()) + " LAPS  " +
-                    (DirtData::wetness() < 0.35f ? "DRY" : DirtData::wetness() < 0.65f ? "NORMAL" : "WET");
+                    (DirtData::wetness() < 0.25f ? "VERY DRY" : DirtData::wetness() < 0.5f ? "DRY" : DirtData::wetness() < 0.75f ? "TACKY" : "WET") + "  " +
+                    (wind() < 0.25f ? "CALM" : wind() < 0.5f ? "LIGHT BREEZE" : wind() < 0.75f ? "WINDY" : "VERY WINDY");
                 row = choose(upper(s.title), names, row, false);
                 sMenuNote.clear();
-                if(row == 0 || row == 1)
+                if((row == 0 || row == 1) && tooWorn(state().cars[state().car]))
+                    say("TOO DAMAGED", "Your car is too damaged. Go to the garage to repair it.");
+                else if(row == 0 || row == 1)
                 {
                     startCareerRace(gs, row == 0);
                     return true;

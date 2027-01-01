@@ -1,4 +1,4 @@
-DIRT TRACK RACING for Windows and Linux (test 5)
+DIRT TRACK RACING for Windows and Linux (test 6)
 Dirt Track Racing and Dirt Track Racing 2 in one program.
 
 1. Unzip it to a folder of its own, not into the game's.

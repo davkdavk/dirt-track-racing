@@ -34,11 +34,11 @@
 #endif
 // Shown under the title, so that there is no doubt which one is running. Goes up with every one handed out.
 #if defined(PC)
-#define VERSION "PC TEST 5"
+#define VERSION "PC TEST 6"
 #elif defined(X360)
-#define VERSION "TEST 9"
+#define VERSION "TEST 10"
 #else
-#define VERSION "BUILD 8"
+#define VERSION "BUILD 9"
 #endif
 #if defined(X360)
 #include "../../x360/xenos_video.h"
@@ -675,6 +675,8 @@ namespace WiiFrontEnd
                 text(Big, left + wide + 2.0f * k, y + 45.0f * k, 15.0f * k, at == 1 ? "ST" : at == 2 ? "ND" : at == 3 ? "RD" : "TH", live);
                 text(Big, x + 124.0f * k, y + 36.0f * k, size, twoFigures(cars), kWhite, Center);
             }
+            if(!trial)
+                drawDamagePanel(vehicle);
             squeeze(0.0f);
             panel("LapTimes", 2, x, y);
             const size_t from = sLapTimes.size() > 3 ? sLapTimes.size() - 3 : 0;
@@ -685,8 +687,6 @@ namespace WiiFrontEnd
             panel("SplitTime", 0, x, y);
             text(Big, x + 9.0f * k, y + 29.0f * k, 20.0f * k, (sSplit < 0.0f ? "-" : sSplit > 0.0f ? "+" : "") + panelClock(fabsf(sSplit)), live);
 
-            if(!trial)
-                drawDamagePanel(vehicle);
             panel("Tacho", 1, x, y);
             const PSCarEngine& engine = vehicle.getCarEngine();
             // It starts straight down and goes round to the right, a little past the top.
@@ -1370,7 +1370,7 @@ namespace WiiFrontEnd
 #endif
                     default: break;
                     }
-                    const float y = top + i * 42.0f;
+                    const float y = top + i * std::min(42.0f, (style() == 2 ? 248.0f : 262.0f) / last);
                     const bool lit = i == row;
                     text(Small, edge, y, 13.5f, kNames[rows[i]], lit ? kOrange : kWhite, Right);
                     arrow(line + 14, y - 2, -1, lit);

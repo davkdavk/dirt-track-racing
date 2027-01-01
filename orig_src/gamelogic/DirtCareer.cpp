@@ -313,7 +313,7 @@ namespace DirtCareer
         }
 
         // ---- the track dries (4C0990, 4C0B90 and 4C0C70) ----
-        float sHeat = 0.5f, sDryOut = 1.0f, sWater = 0.95f;
+        float sWind = 0.5f, sDryOut = 1.0f, sWater = 0.95f;
         bool sTruck = false;
 
         void water()
@@ -324,7 +324,7 @@ namespace DirtCareer
 
         void dry(int laps, int cars)
         {
-            sWater = std::max(0.0f, sWater - laps * cars * (1.0f + sHeat) * (1.0f + sDryOut) * 1e-4f);
+            sWater = std::max(0.0f, sWater - laps * cars * (1.0f + sWind) * (1.0f + sDryOut) * 1e-4f);
             DirtData::setWetness(sWater);
         }
 
@@ -477,15 +477,15 @@ namespace DirtCareer
 
         bool heatOrder(const Entrant& a, const Entrant& b) { return a.place != b.place ? a.place < b.place : a.time < b.time; }
 
-        std::vector<std::vector<int> > sHeatResults;
+        std::vector<std::vector<int> > sWindResults;
 
         // After the heats: by the place there, and for the same place by the time of qualifying. The first go to the A main.
         void makeMains()
         {
-            for(size_t h = 0; h < sHeatResults.size(); ++h)
-                for(size_t place = 0; place < sHeatResults[h].size(); ++place)
+            for(size_t h = 0; h < sWindResults.size(); ++h)
+                for(size_t place = 0; place < sWindResults[h].size(); ++place)
                     for(size_t i = 0; i < sMeeting.order.size(); ++i)
-                        if(sMeeting.order[i].driver == sHeatResults[h][place])
+                        if(sMeeting.order[i].driver == sWindResults[h][place])
                             sMeeting.order[i].place = static_cast<int>(place);
             std::sort(sMeeting.order.begin(), sMeeting.order.end(), heatOrder);
             const Shape& form = shape();
@@ -1062,6 +1062,8 @@ namespace DirtCareer
 
     bool hasNext(int which) { return sSeries[which].next < static_cast<int>(sSeries[which].events.size()); }
 
+    float wind() { return sWind; }
+
     bool tooWorn(const OwnCar& car)
     {
         return car.parts.engineCondition < 0.1f || car.parts.gearboxCondition < 0.1f || *std::min_element(car.parts.body, car.parts.body + 8) < 0.1f;
@@ -1102,7 +1104,7 @@ namespace DirtCareer
         // Watered for the event, and the others have had their practice.
         DirtData::Settings t;
         DirtData::settings("data/tracks/" + e.track + "/track.str", t);
-        sHeat = std::min(std::max(gauss(0.5f, 0.2f), 0.0f), 1.0f);
+        sWind = std::min(std::max(gauss(0.5f, 0.2f), 0.0f), 1.0f);
         sDryOut = std::max(t.number("", "dry out factor", 1.0f), 0.0f);
         sTruck = t.number("", "show watertruck", 0.0f) != 0.0f;
         water();
@@ -1217,15 +1219,15 @@ namespace DirtCareer
         WiiDebugLog("[CAREER] %s %d: place %d of %u\n", sMeeting.stage == Heat ? "heat" : "main", sMeeting.stage == Heat ? sMeeting.heat : sMeeting.main, place + 1, static_cast<unsigned>(order.size()));
         if(sMeeting.stage == Heat)
         {
-            sHeatResults.assign(sMeeting.heats.size(), std::vector<int>());
+            sWindResults.assign(sMeeting.heats.size(), std::vector<int>());
             for(size_t h = 0; h < sMeeting.heats.size(); ++h)
             {
                 if(static_cast<int>(h) == sMeeting.heat)
-                    sHeatResults[h] = order;
+                    sWindResults[h] = order;
                 else
-                    runWithout(sMeeting.heats[h], lapsOf(e.heatLaps), sHeatResults[h]);
-                for(size_t i = 0; i < sHeatResults[h].size(); ++i)
-                    score(sHeatResults[h][i], std::max(s.heatMost - s.heatStep * static_cast<int>(i), s.heatLeast));
+                    runWithout(sMeeting.heats[h], lapsOf(e.heatLaps), sWindResults[h]);
+                for(size_t i = 0; i < sWindResults[h].size(); ++i)
+                    score(sWindResults[h][i], std::max(s.heatMost - s.heatStep * static_cast<int>(i), s.heatLeast));
             }
             // All, a half and a quarter of it for the first three, and down from there to nothing.
             const int cars = static_cast<int>(order.size());
