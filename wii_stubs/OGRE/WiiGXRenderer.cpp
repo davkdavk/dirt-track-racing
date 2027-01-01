@@ -862,7 +862,8 @@ namespace WiiGX
     void Renderer::useSceneViewport()
     {
         const float w = XenosVideo::width(), h = XenosVideo::height();
-        GX_SetViewport(0, -mSceneShift * h, w, h, 0, 1.0f);
+        // The nearest tenth of the depth is for the mirror, which goes over everything.
+        GX_SetViewport(0, -mSceneShift * h, w, h, 0.1f, 1.0f);
     }
     void Renderer::useFullViewport() { GX_SetViewport(0, 0, XenosVideo::width(), XenosVideo::height(), 0, 1.0f); }
     void Renderer::stopWithMessage(const std::string& message)
@@ -1540,7 +1541,8 @@ namespace WiiGX
             if(mTerrainListsBuilt)
                 drawTerrainLists(true);
             loadPerspective(mGameFovy);
-            WiiParticles::draw(mGameView);
+            // In the mirror not the car's own dust, which would fill it.
+            WiiParticles::draw(mGameView, sMirrorShape > 0.0f ? 45.0f : 0.0f);
         }
         const GXColor none = {0, 0, 0, 0};
         GX_SetFog(GX_FOG_NONE, 0.0f, 1.0f, kNear, kFar, none);
@@ -1770,9 +1772,10 @@ namespace WiiGX
     void Renderer::startMirror(float x, float y, float w, float h)
     {
         const float across = XenosVideo::width() / 640.0f, down = XenosVideo::height() / 480.0f;
-        GX_SetViewport(x * across, y * down, w * across, h * down, 0, 1.0f);
+        GX_SetViewport(x * across, y * down, w * across, h * down, 0, 0.1f);
         sMirrorShape = w / h * (CONF_GetAspectRatio() == CONF_ASPECT_16_9 ? 4.0f / 3.0f : 1.0f);
-        // As far away as can be, over what the picture has there.
+        // As far away as it goes in there, which is still over the picture. Writing it farther away than what is there would
+        // leave the 360's own summary of the depth wrong, and then pieces go missing.
         Mtx44 projection;
         guOrtho(projection, 0, 1, 0, 1, 0, 1);
         GX_LoadProjectionMtx(projection, GX_ORTHOGRAPHIC);
@@ -1792,7 +1795,7 @@ namespace WiiGX
         GX_SetTevOp(GX_TEVSTAGE0, GX_PASSCLR);
         GX_SetChanCtrl(GX_COLOR0A0, GX_DISABLE, GX_SRC_REG, GX_SRC_VTX, GX_LIGHTNULL, GX_DF_NONE, GX_AF_NONE);
         GX_SetBlendMode(GX_BM_NONE, GX_BL_ONE, GX_BL_ZERO, GX_LO_CLEAR);
-        GX_SetZMode(GX_TRUE, GX_ALWAYS, GX_TRUE);
+        GX_SetZMode(GX_TRUE, GX_LEQUAL, GX_TRUE);
         GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
         for(int i = 0; i < 4; ++i)
         {

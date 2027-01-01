@@ -1573,21 +1573,24 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
 #endif
 #if defined(X360)
         std::function<void(size_t)> mirrorCars;
+        std::function<void(size_t, const Ogre::Vector3&)> mirrorShadows;
 #endif
         gx.beginFrame();
         gx.renderTerrainBuffer();
         if(haveCar)
         {
             const size_t opponents = mModeContext.mGameState.getRivalCount();
-            for(size_t q = 0; flatShadows && q <= opponents; ++q)
+            const auto drawShadows = [&, opponents](size_t last, const Ogre::Vector3& from)
+            {
+            for(size_t q = 0; q <= last; ++q)
             {
                 PSBaseCar* car = &mModeContext.mGameState.getPlayerCar();
                 if(q < opponents)
                     car = mModeContext.mGameState.getRival(q);
                 const PhysicsVehicle* vehicle = car ? car->getPhysicsVehicle() : NULL;
                 // Shadows fade out at 100 units from the camera.
-                if(!vehicle || !car->getModelNode() || !mCamera ||
-                    car->getModelNode()->getPosition().squaredDistance(mCamera->getPosition()) > 110.0f * 110.0f)
+                if(!vehicle || !car->getModelNode() ||
+                    car->getModelNode()->getPosition().squaredDistance(from) > 110.0f * 110.0f)
                     continue;
                 const Ogre::Vector3 bp = car->getModelNode()->getPosition();
                 const Ogre::Quaternion bq = car->getModelNode()->getOrientation();
@@ -1634,7 +1637,10 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
                 const float up[3] = {normal.x, normal.y, normal.z};
                 gx.drawCarShadow(car->getCharacterName(), body, turned, at, up);
             }
-            const auto drawCars = [&](size_t last)
+            };
+            if(flatShadows && mCamera)
+                drawShadows(opponents, mCamera->getPosition());
+            const auto drawCars = [&, opponents](size_t last)
             {
             for(size_t q = 0; q <= last; ++q)
             {
@@ -1672,6 +1678,7 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
             drawCars(opponents);
 #if defined(X360)
             mirrorCars = drawCars;
+            mirrorShadows = drawShadows;
 #endif
             if(mModeContext.getGameModeSwitcher()->getMode() == ModeRaceTimetrial && mTrialGhost.isVisible() && mModeContext.mGameState.getRaceStarted())
             {
@@ -1708,23 +1715,39 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
 #if defined(X360)
         if(mirrorCars && WiiFrontEnd::mirror() && !mModeContext.mGameState.getRaceFinished())
         {
-            // From over the car, straight back, without the car itself.
+            // From over the car's tail, straight back whichever way the camera looks, and without the car itself.
             const Ogre::Quaternion cq = mCamera->getOrientation();
-            Ogre::Vector3 back = cq * Ogre::Vector3::UNIT_Z;
+            const Ogre::SceneNode* const own = mModeContext.mGameState.getPlayerCar().getModelNode();
+            Ogre::Vector3 back = own ? own->getOrientation() * Ogre::Vector3::UNIT_Z : cq * Ogre::Vector3::UNIT_Z;
             back.y = 0.0f;
-            back.normalise();
+            // On its nose it goes on with what it had.
+            static Ogre::Vector3 sBack = Ogre::Vector3::UNIT_Z;
+            if(back.length() > 0.3f)
+            {
+                back.normalise();
+                sBack = back;
+            }
+            back = sBack;
             Ogre::Quaternion look;
             look.FromAngleAxis(Ogre::Radian(atan2f(-back.x, -back.z)), Ogre::Vector3::UNIT_Y);
-            const float eye[3] = {carPos.x, carPos.y + 5.0f, carPos.z};
+            const float eye[3] = {carPos.x + back.x * 9.0f, carPos.y + 5.0f, carPos.z + back.z * 9.0f};
             const float turned[4] = {look.w, look.x, look.y, look.z};
             gx.startMirror(WiiFrontEnd::kMirrorX, WiiFrontEnd::kMirrorY, WiiFrontEnd::kMirrorWide, WiiFrontEnd::kMirrorHigh);
+            // The real shadows would show that of the car itself, which is not there to be seen. The others have simple ones here.
+            const bool real = XenosVideo::realShadows();
+            if(real)
+                XenosVideo::setRealShadows(false);
             gx.setGameCamera(eye, turned, 30.0f);
             gx.renderTerrainBuffer();
             const size_t others = mModeContext.mGameState.getRivalCount();
             if(others)
+                mirrorShadows(others - 1, Ogre::Vector3(eye[0], eye[1], eye[2]));
+            if(others)
                 mirrorCars(others - 1);
             gx.endScene();
             gx.endMirror();
+            if(real)
+                XenosVideo::setRealShadows(true);
             const Ogre::Vector3& cp = mCamera->getPosition();
             const float camPos[3] = {cp.x, cp.y, cp.z}, camRot[4] = {cq.w, cq.x, cq.y, cq.z};
             gx.setGameCamera(camPos, camRot, mCamera->getFOVyDegrees());

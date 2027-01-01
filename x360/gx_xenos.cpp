@@ -123,6 +123,7 @@ namespace
         f32 view[4];
         bool fog;
         f32 fogStart, fogStop;
+        f32 nearest, farthest;
         GXColor fogColour;
         u8 colourFrom;// GX_CC_*
         bool usesTexture, twice;
@@ -323,8 +324,8 @@ namespace
             }
         for(int col = 0; col < 4; ++col)
         {
-            // GX's depth runs from -w to 0, Xenos's from 0 to w.
-            all[2][col] += all[3][col];
+            // GX's depth runs from -w to 0, Xenos's from 0 to w, and each view has its own part of it.
+            all[2][col] = (all[2][col] + all[3][col]) * (sState.farthest - sState.nearest) + all[3][col] * sState.nearest;
             // 2D is placed by pixels' corners, and a pixel's centre is at its number here.
             if(!sState.perspective)
             {
@@ -396,7 +397,7 @@ namespace
         return pixel * VertexShaderCount + vertex;
     }
 
-    bool looksForShadows() { return sState.shaded && sState.usesTexture && sState.texture && sState.colourFrom != GX_CC_ZERO; }
+    bool looksForShadows() { return sState.shaded && sSun.on && sState.usesTexture && sState.texture && sState.colourFrom != GX_CC_ZERO; }
 
     void useShader(bool shaded)
     {
@@ -1168,8 +1169,14 @@ void GX_LoadPosMtxImm(const Mtx m, u32)
     sMatrixChanged = true;
 }
 
-void GX_SetViewport(f32 x, f32 y, f32 w, f32 h, f32, f32)
+void GX_SetViewport(f32 x, f32 y, f32 w, f32 h, f32 nearest, f32 farthest)
 {
+    if(sState.nearest != nearest || sState.farthest != farthest)
+    {
+        sState.nearest = nearest;
+        sState.farthest = farthest;
+        sMatrixChanged = true;
+    }
     const f32 view[4] = {x, y, w, h};
     if(!memcmp(sState.view, view, sizeof(view)))
         return;

@@ -34,11 +34,11 @@
 #endif
 // Shown under the title, so that there is no doubt which one is running. Goes up with every one handed out.
 #if defined(PC)
-#define VERSION "PC TEST 6"
+#define VERSION "PC TEST 7"
 #elif defined(X360)
-#define VERSION "TEST 10"
+#define VERSION "TEST 11"
 #else
-#define VERSION "BUILD 9"
+#define VERSION "BUILD 10"
 #endif
 #if defined(X360)
 #include "../../x360/xenos_video.h"
@@ -506,6 +506,7 @@ namespace WiiFrontEnd
         std::string sMessage;
         float sMessageLeft = 0.0f;
         int sPauseRow = 0;
+        std::vector<std::string> sKnownDrivers;// as the settings know them
         int sLightStage = 0;
         bool sRolled = false;
         int sPosition = 1;
@@ -906,7 +907,25 @@ namespace WiiFrontEnd
                 {Nothing, LeaveRace, BackToMenu, QuitGame},
                 {Nothing, BackToMenu, QuitGame, Nothing}};
             const int kind = DirtCareer::race().on ? 4 : sMode == ModeRaceTimetrial ? 1 : sMode == ModeRaceChampionship ? 2 : sMode == ModeRaceMulti ? 3 : 0;
-            const char* const* rows = allRows[kind];
+            const char* rows[6];
+            Action actions[6];
+            int count = 0;
+            for(int i = 0; i < 4 && allRows[kind][i]; ++i, ++count)
+            {
+                rows[count] = allRows[kind][i];
+                actions[count] = allActions[kind][i];
+            }
+#if defined(X360)
+            // The mirror goes on and off right here, before the last row.
+            const int mirrorRow = count - 1;
+            rows[count] = rows[mirrorRow];
+            actions[count] = actions[mirrorRow];
+            rows[mirrorRow] = sChoice.mirror ? "MIRROR: ON" : "MIRROR: OFF";
+            actions[mirrorRow] = Nothing;
+            ++count;
+#else
+            const int mirrorRow = -1;
+#endif
             rect(-120, 0, 880, 480, 0x00000080);
             look(lookOfGame());
             if(style() == 0)
@@ -920,17 +939,16 @@ namespace WiiFrontEnd
                 frame(190, 76, 260, 254, kLine);
             }
             text(Big, 320, 96, style() ? 21 : 26, kind == 3 ? "RACE ON" : "PAUSED", style() == 1 ? 0xFFFFFFFF : style() ? 0x000000FF : 0xFFB400FF, Center);
-            const int count = kind == 4 ? 3 : 4;
             for(int i = 0; i < count; ++i)
             {
-                const float y = 146 + i * 42.0f;
+                const float y = 146 + i * (count > 4 ? 35.0f : 42.0f);
                 if(style() != 0)
                 {
                     item(320, y, rows[i], i == sPauseRow, Center, true, 240);
                     continue;
                 }
                 if(i == sPauseRow)
-                    rect(222, y - 8, 196, 36, 0xFFB400FF);
+                    rect(222, y - 6, 196, 31, 0xFFB400FF);
                 text(Big, 320, y, 19, rows[i], i == sPauseRow ? 0x15161FFF : kWhite, Center);
             }
             if(c.up || c.down)
@@ -938,10 +956,17 @@ namespace WiiFrontEnd
                 sPauseRow = cycle(sPauseRow, c.down ? 1 : -1, 0, count - 1);
                 WiiSound::play(WiiSound::MenuMove);
             }
-            if(c.accept)
+            if(sPauseRow == mirrorRow && (c.accept || c.left || c.right))
+            {
+                sChoice.mirror = !sChoice.mirror;
+                WiiSound::play(WiiSound::MenuMove);
+                if(!sKnownDrivers.empty())
+                    saveChoice(sChoice, sKnownDrivers);
+            }
+            else if(c.accept)
             {
                 WiiSound::play(WiiSound::MenuPick);
-                sAction = allActions[kind][sPauseRow];
+                sAction = actions[sPauseRow];
             }
             look(0);
             return c.pause || c.back || (c.accept && sPauseRow == 0);
@@ -1865,6 +1890,7 @@ namespace WiiFrontEnd
             c.units = gs.isKMPh() ? 1 : 0;
             c.champLevel = 0;
             loadChoice(c, drivers);
+            sKnownDrivers = drivers;
             loadProgress(gs);
         }
 
@@ -1887,6 +1913,7 @@ namespace WiiFrontEnd
             {
                 start();
                 loadChoice(sChoice, drivers);
+                sKnownDrivers = drivers;
             }
             switch(picked)
             {

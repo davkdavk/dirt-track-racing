@@ -19,7 +19,7 @@ namespace WiiParticles
     void step();
 
     // Draws over the finished scene, seen through the given view matrix.
-    void draw(const Mtx view);
+    void draw(const Mtx view, float without = 0.0f);// without those that are nearer than this
 }
 
 #endif

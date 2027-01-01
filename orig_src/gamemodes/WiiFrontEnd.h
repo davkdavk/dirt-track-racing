@@ -38,7 +38,7 @@ namespace WiiFrontEnd
     bool mirror();
     // A race of the career is over: the cars as they came in, 0 for the player's.
     void careerRaceOver(const GameState& gameState, const std::vector<int>& order, float bestLap, int laps);
-    const float kMirrorX = 212.0f, kMirrorY = 12.0f, kMirrorWide = 200.0f, kMirrorHigh = 52.0f;
+    const float kMirrorX = 220.0f, kMirrorY = 12.0f, kMirrorWide = 200.0f, kMirrorHigh = 52.0f;
     bool yellowFlags();// the player wants them
     int carDamage();// 0 none, 1 light, 2 full
     float handling();// how real, from 0 to 1

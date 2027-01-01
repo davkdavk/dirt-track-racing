@@ -229,8 +229,9 @@ namespace WiiParticles
             }
     }
 
-    void draw(const Mtx view)
+    void draw(const Mtx view, float without)
     {
+        const float gone = kGone + without, full = kFull + without;
         if(!sLoaded)
             return;
 
@@ -271,7 +272,7 @@ namespace WiiParticles
                 if(part.age >= 1.0f)
                     continue;
                 const float z = view[2][0] * part.x + view[2][1] * part.y + view[2][2] * part.z + view[2][3];
-                if(z > -kGone)
+                if(z > -gone)
                     continue;//too near, or behind the camera
                 const float x = view[0][0] * part.x + view[0][1] * part.y + view[0][2] * part.z + view[0][3];
                 const float y = view[1][0] * part.x + view[1][1] * part.y + view[1][2] * part.z + view[1][3];
@@ -281,7 +282,7 @@ namespace WiiParticles
                 pixels += across * across;
                 if(pixels > kMaxPixels)
                     break;
-                const float near = z < -kFull ? 1.0f : (-z - kGone) / (kFull - kGone);
+                const float near = z < -full ? 1.0f : (-z - gone) / (full - gone);
                 const u8 alpha = static_cast<u8>(curve(s.alpha, part.age) * near * 255.0f);
                 const u8 u = part.column, v = static_cast<u8>(s.row);
                 GX_Begin(GX_QUADS, GX_VTXFMT4, 4);
