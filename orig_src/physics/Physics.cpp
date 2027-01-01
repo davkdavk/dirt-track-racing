@@ -1,6 +1,7 @@
 
 #include "../gamelogic/Formation.h"
 #include "Physics.h"
+#include "../gamelogic/Damage.h"
 
 #include "../mesh/StaticMeshProcesser.h"
 
@@ -152,6 +153,7 @@ void Physics::internalTimeStep(GameState& gameState)
                 (*i).second->setSteering(0.0f);
             }
             (*i).second->timeStep(gameState);
+            Damage::step(*(*i).second);
             (*i).first->processCamera(gameState);
         }
 
@@ -362,6 +364,7 @@ void Physics::processCarsCollisions(PhysicsVehicle* vehicle)
                     cogDiffAdd.normalise();
 
                     Ogre::Vector3 impulseDiff((*i).second->getLinearImpulse() - vehicle->getLinearImpulse());
+                    Damage::touched(*vehicle, cogDiffSub, impulseDiff);
 
                     Ogre::Real velocity = impulseDiff.dotProduct(cogDiffAdd);
                     if(velocity < 0.0f) velocity = 0.0f;

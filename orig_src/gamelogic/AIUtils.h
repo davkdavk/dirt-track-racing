@@ -46,6 +46,7 @@ private:
     // For cars without a brain: round the track along the recorded line.
     void followLine(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup);
     DirtBrain mBrain;
+    float mBeforeHard = 0.0f;
     void useBrain(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup);
     // Puts a car that has got nowhere for some time back on the line. True if it did.
     void along(float distance, Ogre::Vector3& place, Ogre::Vector3& way) const;

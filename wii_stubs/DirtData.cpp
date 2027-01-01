@@ -603,11 +603,13 @@ namespace DirtData
         p.tyres = static_cast<int>(s.number(in, "tire width level", 0.0f));
         p.engineCondition = s.number(in, "engine condition", 1.0f);
         p.gearboxCondition = s.number(in, "gearbox condition", 1.0f);
-        p.chassisCondition = s.number(in, "chassis condition", 1.0f);
+        p.setBody(s.number(in, "chassis condition", 1.0f));
         return p;
     }
 
-    namespace { float sWetness = 0.5f; }
+    namespace { float sWetness = 0.5f; bool sOnline = false; }
+    void setOnline(bool online) { sOnline = online; }
+    bool online() { return sOnline; }
     void setWetness(float wetness) { sWetness = std::min(std::max(wetness, 0.0f), 1.0f); }
     float wetness() { return sWetness; }
 
@@ -625,8 +627,6 @@ namespace DirtData
         const std::string of = printed(" %d", parts.engine);
         e.power = part("engine", parts.engine) * part("performance" + of, parts.performance) * part("cylinder heads" + of, parts.performance) *
             part("weight reduction" + of, parts.weight) * part("exhaust", parts.exhaust) * part("carburetor", parts.carburetor) * part("gearbox", parts.gearbox);
-        // A worn engine or gearbox gives less. How much is a guess.
-        e.power *= (0.75f + 0.25f * parts.engineCondition) * (0.85f + 0.15f * parts.gearboxCondition);
         e.width = part("tire width", parts.tyres);
         e.brakes = part("brake", parts.brakes);
         // Soft tyres hold better, and a tyre does best with much air on a dry track and little on a wet one.

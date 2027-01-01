@@ -42,6 +42,7 @@ void PhysicsWheels::init(const InitialVehicleSetup& vehicleSetup)
         mSpringVal[q] = 1.0f;
         mSteering[q] = vehicleSetup.mSuspensionDataWheel[q].y;
         mVelocity[q] = vehicleSetup.mSuspensionDataWheel[q].z;
+        mToe[q] = 0.0f;
         mIsCollided[q] = false;
         mWheelRotationalAngle[q] = 0.0f;
         mTerrainIndex[q] = -1;
@@ -150,7 +151,7 @@ Ogre::Real PhysicsWheels::tyreWidth(size_t wheel) const
 {
     const InitialVehicleSetup& v = mInitialVehicleSetup;
     if(mComputer && v.mGame == 1 && wheel < 2)
-        return v.mWheelWidth[wheel] * 1.175f / v.mWheelWidth[0];
+        return 1.617726f;// 42D9B7
     if(mComputer && v.mGame == 2)
         return v.mWheelWidth[wheel] * 0.72f / v.mWheelWidth[2];
     return v.mWheelWidth[wheel];
@@ -166,6 +167,7 @@ void PhysicsWheels::blendHandling(Ogre::Real speed)
     const Ogre::Real sim = ((1.0f - fast) * v.mSimPart + fast) * most, arcade = 1.0f - sim;
     mAlignConst = v.mAlignArcade * arcade + v.mAlignSim * sim;
     mFrontDrive = v.mFrontDriveArcade * arcade + v.mFrontDriveSim * sim;
+    mSlope = v.mSlopeArcade * arcade + v.mSlopeSim * sim;
     mSlide = v.mSlideArcade * arcade + v.mSlideSim * sim;
     mSlideSpeed = v.mSlideSpeed / powf(100.0f, 2.0f * powf(sim, 1.5f));
 }
@@ -586,7 +588,7 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
     const bool computer = mComputer, second = v.mGame == 1, stadium = v.mGame == 2;
     blendHandling(speed);
 
-    const Ogre::Real steer = mSteering[3] / mSteerRange;
+    const Ogre::Real steer = (mSteering[3] - mToe[3]) / mSteerRange;
     const Ogre::Real turned = std::min(Ogre::Math::Abs(steer) / v.mTurnFinish, 1.0f);
     const Ogre::Real shift = (1.0f - v.mOversteer) * v.mLowFrontTraction * -0.11f, pressed = std::max(handBreaks, breaks) * (second ? 0.06f : 0.17f);
     const Ogre::Real rearTraction = v.mLowRearTraction - shift + (v.mHighRearTraction - v.mLowRearTraction) * turned - pressed;
@@ -776,7 +778,7 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
     if(second)
     {
         const Ogre::Real spin = spinning * 0.013f, wants = vehicle.mSteeringOriginal - spin;
-        Ogre::Real turn = wants * v.mWheelAlignSlope + Ogre::Math::Clamp(wants * 50.0f, -1.0f, 1.0f) * v.mWheelAlign * (wants < 0.0f ? DirtData::turnBack() : 1.0f);
+        Ogre::Real turn = wants * mSlope + Ogre::Math::Clamp(wants * 50.0f, -1.0f, 1.0f) * v.mWheelAlign * (wants < 0.0f ? DirtData::turnBack() : 1.0f);
         if(mGearNow < 0)
             turn *= -1.0f - 2.0f * Ogre::Math::Sqrt(speed);
         if(right.dotProduct(vehicle.mImpulseLinear) * spin < 0.0f)
@@ -928,6 +930,7 @@ void PhysicsWheels::calcPhysics(PhysicsVehicle& vehicle, Ogre::Real throttle, Og
 
 void PhysicsWheels::setSteering(Ogre::Real value)
 {
-    mSteering[2] = value;
-    mSteering[3] = value;
+    for(int q = 0; q < InitialVehicleSetup::mWheelsAmount; ++q)
+        if(q >= 2 || mToe[q] != 0.0f)
+            mSteering[q] = (q >= 2 ? value : 0.0f) + mToe[q];
 }

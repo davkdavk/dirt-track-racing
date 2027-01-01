@@ -121,6 +121,7 @@ bool PhysicsRoofs::process(PhysicsVehicle& vehicle)
         if(isSphereCollided)
         {
             isCollided = true;
+        vehicle.addContact();
 
             const FoundCollision& collision = mMeshProcesser->getCollision(foundIndex);
 

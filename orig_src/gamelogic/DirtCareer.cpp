@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 namespace DirtCareer
 {
@@ -21,7 +22,50 @@ namespace DirtCareer
         std::string sFile;
         int sGame = -1;
 
-        const int kDays = 210;// from the spring to the autumn
+        // ---- the calendar, from 2000 on (4C39F0, 4C3B70 and 4C3C10 of Dirt Track Racing) ----
+        bool leap(int year) { return year % 4 == 0 && (year % 100 != 0 || year % 400 == 0); }
+        int daysOf(int year) { return leap(year) ? 366 : 365; }
+        // 0 is a monday.
+        int weekday(int year, int day)
+        {
+            for(int y = 2000; y < year; ++y)
+                day += daysOf(y);
+            return (day + 5) % 7;
+        }
+        int clockYear()
+        {
+            const time_t now = time(NULL);
+            const tm* const t = localtime(&now);
+            return std::max(t ? t->tm_year + 1900 : 2000, 1999);
+        }
+        int saturday(int year, int day)
+        {
+            while(weekday(year, day) != 5)
+                --day;
+            return day;
+        }
+
+        // The last event of a series is on the third saturday of october, and the others are on saturdays from the end of
+        // january on, as evenly as that goes.
+        void setDates()
+        {
+            for(size_t i = 0; i < sSeries.size(); ++i)
+            {
+                std::vector<Event>& events = sSeries[i].events;
+                const int count = static_cast<int>(events.size());
+                events[count - 1].day = saturday(sState.year, 290);
+                float at = static_cast<float>(events[count - 1].day);
+                const float step = count > 1 ? (at - 20.0f) / (count - 1) : 0.0f;
+                for(int e = count - 2; e >= 0; --e)
+                {
+                    at -= step;
+                    int day = saturday(sState.year, static_cast<int>(at));
+                    while(day >= events[e + 1].day)
+                        day -= 7;
+                    events[e].day = day;
+                }
+            }
+        }
 
         // For the three choices of how many opponents: drivers, heats, how many go straight to each main, how many come up
         // from the one below, and how many cars there are on the track.
@@ -44,15 +88,6 @@ namespace DirtCareer
         }
 
         float random(float from, float to) { return Randomizer::GetInstance().GetRandomFloat(from, to); }
-
-        // About the middle, mostly within one.
-        float bell()
-        {
-            float sum = 0.0f;
-            for(int i = 0; i < 6; ++i)
-                sum += random(-1.0f, 1.0f);
-            return sum / 1.414f;
-        }
 
         // {a,"b c",d}
         std::vector<std::string> strings(const DirtData::Settings& s, const std::string& section, const std::string& key)
@@ -184,8 +219,7 @@ namespace DirtCareer
                             e.track = DirtData::tracks()[t].folder;
                     if(e.track.empty())
                         continue;
-                    // The dates are not in the files, so the events are spread over the season.
-                    e.day = (i * 2 + 1) * kDays / (count * 2) + static_cast<int>(sSeries.size()) % 5;
+                    e.day = 0;
                     e.cost = static_cast<int>(s.number(in, "cost", 0.0f));
                     e.practiseLaps = static_cast<int>(s.number(in, "practise laps", 10.0f));
                     e.qualifyingMoney = static_cast<int>(s.number(in, "qualifying prize money", 0.0f));
@@ -226,7 +260,10 @@ namespace DirtCareer
                     one.drivers.push_back(d);
                 }
                 for(size_t i = 0; i < one.drivers.size(); ++i)
-                    one.drivers[i].ability = best + (worst - best) * i / std::max<size_t>(one.drivers.size() - 1, 1);
+                    one.drivers[i].ability = 0.0f;
+                one.best = best;
+                one.worst = worst;
+                one.spread = s.number("drivers", "spread modifier", 1.0f);
                 one.next = one.points = one.done = 0;
                 if(!one.events.empty() && one.drivers.size() >= 40)
                     sSeries.push_back(one);
@@ -262,84 +299,153 @@ namespace DirtCareer
             }
         }
 
-        // The lap that a driver of this ability does here, out of the track's own times.
-        struct Pace { float best, worst; };
-        // How the computer's cars really do against those times here, measured with stock cars. Without it the times of the
-        // races that are only worked out would not go with those that are driven.
-        float measured(const std::string& track, int cls)
+        // About the middle, this far away from it.
+        float gauss(float middle, float away)
         {
-            struct Known { const char* track; float ratio; };
-            static const Known kFirst[] = {{"nocksville", 0.88f}, {"nyfig8", 1.01f}, {"oldero", 1.03f}, {"oval_standard_1", 0.91f}, {"pm01", 0.92f}, {"pm02", 0.89f}, {"pm07", 0.77f}};
-            static const Known kSecond[] = {{"41street", 0.95f}, {"bloomington", 0.94f}, {"dtr2eagle", 1.36f}, {"dtr2husets", 1.38f}, {"dtr2terrehaute", 1.05f},
-                {"harrison_county", 1.18f}, {"jefferson", 1.01f}, {"knoxville", 1.28f}, {"parkside", 1.01f}, {"rodeo_raceway", 1.2f}, {"southcentral", 0.98f},
-                {"thunderbird", 1.14f}, {"weaver_park", 0.57f}, {"williamsgrove", 1.14f}};
-            const std::string t = lower(track);
-            if(WiiFiles::game() == 1)
+            float a, b, size;
+            do
             {
-                const float kind = cls == Late ? 0.86f : cls == Production ? 1.13f : 1.0f;
-                for(size_t i = 0; i < sizeof(kSecond) / sizeof(kSecond[0]); ++i)
-                    if(t == kSecond[i].track)
-                        return kSecond[i].ratio * kind;
-                return 1.1f * kind;
-            }
-            for(size_t i = 0; i < sizeof(kFirst) / sizeof(kFirst[0]); ++i)
-                if(t == kFirst[i].track)
-                    return kFirst[i].ratio;
-            return 0.96f;
+                a = random(-1.0f, 1.0f);
+                b = random(-1.0f, 1.0f);
+                size = a * a + b * b;
+            }while(size >= 1.0f || size <= 0.0f);
+            return middle + away * a * sqrtf(-2.0f * logf(size) / size);
         }
+
+        // ---- the track dries (4C0990, 4C0B90 and 4C0C70) ----
+        float sHeat = 0.5f, sDryOut = 1.0f, sWater = 0.95f;
+        bool sTruck = false;
+
+        void water()
+        {
+            sWater = std::min(std::max(gauss(0.95f, 0.02f), 0.0f), 1.0f);
+            DirtData::setWetness(sWater);
+        }
+
+        void dry(int laps, int cars)
+        {
+            sWater = std::max(0.0f, sWater - laps * cars * (1.0f + sHeat) * (1.0f + sDryOut) * 1e-4f);
+            DirtData::setWetness(sWater);
+        }
+
+        // ---- the races that are only worked out (4BB2D0, and 4BD8A0 and 49E800 of the second game) ----
+        struct Pace
+        {
+            float best, worst, middle, bestAway, worstAway, race, kind, slower;
+            float best01, spread;   // of the drivers
+        };
 
         Pace paceOf(const std::string& track, int cls)
         {
+            Pace p = {20.0f, 25.0f, 20.0f, 0.1f, 0.5f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
             DirtData::Settings s;
-            Pace p = {20.0f, 25.0f};
             if(!DirtData::settings("data/tracks/" + track + "/track.str", s))
                 return p;
             const std::string in = "AI lap times";
             const bool second = WiiFiles::game() == 1;
+            const float real = sState.difficulty == 0 ? 0.0f : sState.difficulty == 1 ? 0.6f : 1.0f;
             p.best = s.number(in, second ? "best sim mean" : "best mean", 20.0f);
             p.worst = s.number(in, second ? "worst sim mean" : "worst mean", p.best * 1.15f);
-            float slower;
-            if(second)
-                slower = s.number(in, "race difficulty", 1.0f) * (cls == PureStock ? s.number(in, "pure difficulty", 1.0f) : cls == Production ? s.number(in, "prod difficulty", 1.0f) : 1.0f);
-            else
-                slower = cls == PureStock ? 1.0f : cls == Production ? 0.925f : 0.868f;
-            slower *= measured(track, cls);
-            // Up to a twentieth slower when it is all dry or all wet.
-            slower *= 1.0f + 0.05f * fabsf(DirtData::wetness() - 0.5f) * 2.0f;
-            p.best *= slower;
-            p.worst *= slower;
+            p.middle = s.number(in, "normal sim mean", p.best);
+            p.bestAway = s.number(in, "best std dev", 0.05f);
+            p.worstAway = s.number(in, "worst std dev", 0.5f);
+            p.slower = 1.1125f - real * 0.125f;
+            if(!second)
+            {
+                p.slower *= cls == PureStock ? 1.0f : cls == Production ? 0.925f : 0.868f;
+                return p;
+            }
+            // What the drivers make of the class, as on the track itself.
+            static const float kMore[3] = {1.91892f, 1.0f, 1.14516f};
+            static const char* const kNames[3] = {"pure ", "", "prod "};
+            DirtData::Settings all;
+            DirtData::settings("data/ai/ai_difficulty.str", all);
+            const float more = kMore[cls], most = std::min(real * 1.25f, 1.0f), hard = std::min(std::max((real - 0.8f) * 5.0f, 0.0f), 1.0f);
+            const float arcade = s.number(in, std::string(kNames[cls]) + "arcade difficulty", s.number(in, "arcade difficulty", 0.7f));
+            const float mod = s.number(in, std::string(kNames[cls]) + "arcade mod", s.number(in, "arcade mod", 0.65f));
+            p.race = s.number(in, "race difficulty", 1.0f);
+            const float own = cls == Production ? p.race : s.number(in, std::string(kNames[cls]) + "difficulty", p.race);
+            const float easy = ((1.0f - more) * 0.32857f + 1.0f) * arcade, part = (1.0f - mod) * hard + mod * most;
+            p.kind = (easy + part * (1.0f - easy) + (more - 1.0f) * -0.2236f) * own;
             return p;
         }
 
-        // The three choices: how good the others are for what they could be.
-        float strength() { return sState.difficulty == 0 ? 0.5f : sState.difficulty == 1 ? 0.75f : 1.0f; }
-
         float lapOf(const Pace& p, float ability)
         {
-            ability *= strength();
-            const float lap = p.best + (p.worst - p.best) * (1.0f - ability);
-            return lap * (1.0f + 0.01f * bell());
+            float a, mean;
+            if(WiiFiles::game() == 1)
+            {
+                const float good = ability * p.kind;
+                a = good / p.race;
+                mean = p.race <= 1.0f ? p.worst + (p.best - p.worst) * a : good <= 1.0f ? p.worst + (p.middle - p.worst) * good :
+                    p.middle + (p.best - p.middle) * (good - 1.0f) / (p.race - 1.0f);
+            }
+            else
+            {
+                a = powf(std::max(ability / p.best01, 0.0f), p.spread) * p.best01;
+                mean = p.worst + (p.best - p.worst) * a;
+            }
+            const float away = std::max(p.worstAway + (p.bestAway - p.worstAway) * a, 0.0f);
+            // Slower when it is all dry or all wet.
+            return gauss(mean, away) * p.slower * (1.0f + 0.05f * 2.0f * fabsf(DirtData::wetness() - 0.5f));
         }
 
         float abilityOf(int driver) { return sSeries[sMeeting.series].drivers[driver].ability; }
 
-        // A race without the player: the time of it for each, and somebody at the back has further to go.
+        void spreadOf(Pace& p, const Series& s, const std::vector<int>& grid)
+        {
+            p.spread = s.spread;
+            p.best01 = 0.001f;
+            for(size_t i = 0; i < grid.size(); ++i)
+                if(grid[i] >= 0)
+                    p.best01 = std::max(p.best01, s.drivers[grid[i]].ability);
+        }
+
+        // A race without the player: whoever has the least time drives the next lap, until somebody has done them all, and the
+        // others finish theirs.
+        void runWithout(const Series& s, const std::string& track, const std::vector<int>& grid, int laps, std::vector<int>& order)
+        {
+            Pace pace = paceOf(track, s.cls);
+            spreadOf(pace, s, grid);
+            struct Run { int driver, laps; float time; };
+            std::vector<Run> cars;
+            for(size_t i = 0; i < grid.size(); ++i)
+            {
+                const Run one = {grid[i], 0, 0.0f};
+                if(grid[i] >= 0)
+                    cars.push_back(one);
+            }
+            size_t first = 0;
+            while(!cars.empty())
+            {
+                first = 0;
+                for(size_t i = 1; i < cars.size(); ++i)
+                    if(cars[i].time < cars[first].time)
+                        first = i;
+                cars[first].time += lapOf(pace, s.drivers[cars[first].driver].ability);
+                if(++cars[first].laps >= laps)
+                    break;
+            }
+            for(size_t i = 0; i < cars.size(); ++i)
+                if(i != first)
+                {
+                    cars[i].time += lapOf(pace, s.drivers[cars[i].driver].ability);
+                    ++cars[i].laps;
+                }
+            std::sort(cars.begin(), cars.end(), [](const Run& a, const Run& b) { return a.laps != b.laps ? a.laps > b.laps : a.time < b.time; });
+            order.clear();
+            for(size_t i = 0; i < cars.size(); ++i)
+                order.push_back(cars[i].driver);
+            // The player is not there, so is the last.
+            if(std::find(grid.begin(), grid.end(), -1) != grid.end())
+                order.push_back(-1);
+            dry(laps, static_cast<int>(grid.size()));
+        }
+
         void runWithout(const std::vector<int>& grid, int laps, std::vector<int>& order)
         {
             const Series& s = sSeries[sMeeting.series];
-            const Pace pace = paceOf(s.events[sMeeting.event].track, s.cls);
-            std::vector<std::pair<float, int> > times;
-            for(size_t i = 0; i < grid.size(); ++i)
-            {
-                float time = i * 0.35f;
-                for(int lap = 0; lap < laps; ++lap)
-                    time += lapOf(pace, grid[i] < 0 ? 0.5f : abilityOf(grid[i]));
-                times.push_back(std::make_pair(time, grid[i]));
-            }
-            std::sort(times.begin(), times.end());
-            order.clear();
-            for(size_t i = 0; i < times.size(); ++i)
-                order.push_back(times[i].second);
+            runWithout(s, s.events[sMeeting.event].track, grid, laps, order);
         }
 
         int raceOf(int driver, const std::vector<std::vector<int> >& races)
@@ -472,16 +578,43 @@ namespace DirtCareer
         void withoutPlayer(int which)
         {
             Series& s = sSeries[which];
+            const Event& e = s.events[s.next];
             const Shape& form = shape();
+            water();
+            Pace pace = paceOf(e.track, s.cls);
+            pace.spread = s.spread;
+            pace.best01 = std::max(s.drivers[0].ability, 0.001f);
             std::vector<std::pair<float, int> > order;
-            for(int i = 0; i < form.drivers - 1 && i < static_cast<int>(s.drivers.size()); ++i)
-                order.push_back(std::make_pair(-s.drivers[i].ability + 0.12f * bell(), i));
+            for(int i = 0; i < form.drivers && i < static_cast<int>(s.drivers.size()); ++i)
+                order.push_back(std::make_pair(std::min(lapOf(pace, s.drivers[i].ability), lapOf(pace, s.drivers[i].ability)), i));
+            std::sort(order.begin(), order.end());
+            std::vector<std::vector<int> > heats(form.heats), mains(form.mains);
+            for(size_t i = 0; i < order.size(); ++i)
+                heats[i % form.heats].push_back(order[i].second);
+            for(size_t h = 0; h < heats.size(); ++h)
+            {
+                std::vector<int> came;
+                runWithout(s, e.track, heats[h], lapsOf(e.heatLaps), came);
+                for(size_t place = 0; place < came.size(); ++place)
+                {
+                    s.drivers[came[place]].points += std::max(s.heatMost - s.heatStep * static_cast<int>(place), s.heatLeast);
+                    for(size_t i = 0; i < order.size(); ++i)
+                        if(order[i].second == came[place])
+                            order[i].first += place * 1000.0f;
+                }
+            }
             std::sort(order.begin(), order.end());
             for(size_t i = 0; i < order.size(); ++i)
+                mains[std::min<size_t>(i / form.straight, form.mains - 1)].push_back(order[i].second);
+            for(int m = form.mains - 1; m >= 0; --m)
             {
-                const int inHeat = static_cast<int>(i) / form.heats, driver = order[i].second;
-                s.drivers[driver].points += std::max(s.heatMost - s.heatStep * inHeat, s.heatLeast);
-                s.drivers[driver].points += static_cast<int>(i) < form.cars ? std::max(s.mainMost - s.mainStep * static_cast<int>(i), s.mainLeast) : s.mainLeast;
+                std::vector<int> came;
+                runWithout(s, e.track, mains[m], lapsOf(e.mainLaps[m]), came);
+                for(size_t place = 0; place < came.size(); ++place)
+                    if(m > 0 && place < static_cast<size_t>(form.up))
+                        mains[m - 1].push_back(came[place]);
+                    else
+                        s.drivers[came[place]].points += m == 0 ? std::max(s.mainMost - s.mainStep * static_cast<int>(place), s.mainLeast) : s.mainLeast;
             }
             ++s.next;
         }
@@ -497,6 +630,16 @@ namespace DirtCareer
             sState.day = std::max(sState.day, day);
         }
 
+        // How good the drivers are, from the best to the worst, by the three choices (4B8862, and 4C0EBA of the second game).
+        void setAbilities()
+        {
+            static const float kParts[2][3] = {{0.5f, 0.75f, 1.0f}, {0.65f, 0.86f, 1.0f}};
+            const float part = kParts[WiiFiles::game() == 1 ? 1 : 0][std::min(std::max(sState.difficulty, 0), 2)];
+            for(size_t i = 0; i < sSeries.size(); ++i)
+                for(size_t d = 0; d < sSeries[i].drivers.size(); ++d)
+                    sSeries[i].drivers[d].ability = (sSeries[i].best + (sSeries[i].worst * part - sSeries[i].best) * d / 58.0f) * part;
+        }
+
         void newSeason()
         {
             for(size_t i = 0; i < sSeries.size(); ++i)
@@ -507,6 +650,7 @@ namespace DirtCareer
                     s.drivers[d].points = 0;
             }
             sState.day = 0;
+            setDates();
             sState.seasonStart = sState.high.earned;
         }
 
@@ -547,6 +691,7 @@ namespace DirtCareer
                 if(key == "name") sState.name = rest;
                 else if(key == "choices") sscanf(rest.c_str(), "%d %d %d", &sState.opponents, &sState.length, &sState.difficulty);
                 else if(key == "money") sscanf(rest.c_str(), "%d %d %d %d", &sState.money, &sState.season, &sState.day, &sState.seasonStart);
+                else if(key == "year") sState.year = atoi(rest.c_str());
                 else if(key == "high") sscanf(rest.c_str(), "%d %d %d %d %d %d %d", &h.events, &h.wins, &h.heats, &h.poles, &h.series, &h.earned, &h.bestSeason);
                 else if(key == "sponsor")
                 {
@@ -560,13 +705,20 @@ namespace DirtCareer
                     OwnCar c;
                     DirtData::Parts& p = c.parts;
                     int used = 0;
+                    float all = 1.0f;
                     if(sscanf(rest.c_str(), "%d %d %d %d %d %d %d %d %d %d %d %d %f %f %f %n", &c.price, &p.engine, &p.performance, &p.exhaust, &p.carburetor, &p.gearbox,
-                        &p.brakes, &p.suspension, &p.tyres, &p.weight, &p.compound, &p.pressure, &p.engineCondition, &p.gearboxCondition, &p.chassisCondition, &used) >= 15 && used > 0)
+                        &p.brakes, &p.suspension, &p.tyres, &p.weight, &p.compound, &p.pressure, &p.engineCondition, &p.gearboxCondition, &all, &used) >= 15 && used > 0)
                     {
+                        p.setBody(all);
                         c.skin = rest.substr(used);
                         if(!carOf(c.skin).empty())
                             sState.cars.push_back(c);
                     }
+                }
+                else if(key == "body" && !sState.cars.empty())
+                {
+                    float* const b = sState.cars.back().parts.body;
+                    sscanf(rest.c_str(), "%f %f %f %f %f %f %f %f", b, b + 1, b + 2, b + 3, b + 4, b + 5, b + 6, b + 7);
                 }
                 else if(key == "series")
                 {
@@ -645,20 +797,35 @@ namespace DirtCareer
         readSponsors();
         WiiDebugLog("[CAREER] %u series, %u sponsors\n", static_cast<unsigned>(sSeries.size()), static_cast<unsigned>(sSponsors.size()));
         load();
+        // Not in files from before the games' own calendar was known.
+        const bool old = sState.year < 2000;
+        if(old)
+            sState.year = clockYear() + 1;
+        setDates();
+        setAbilities();
+        if(old)
+        {
+            sState.day = 0;
+            for(size_t i = 0; i < sSeries.size(); ++i)
+                if(sSeries[i].next > 0)
+                    sState.day = std::max(sState.day, sSeries[i].events[sSeries[i].next - 1].day);
+        }
         return !sSeries.empty();
     }
 
     void begin(const std::string& name, int opponents, int length, int difficulty)
     {
         forget();
-        newSeason();
         sState.on = true;
+        sState.year = clockYear() + 1;
         sState.name = name;
         sState.opponents = opponents;
         sState.length = length;
         sState.difficulty = difficulty;
         sState.money = 1000;
         sState.season = 1;
+        setAbilities();
+        newSeason();
         save();
     }
 
@@ -670,6 +837,7 @@ namespace DirtCareer
         const Highlights& h = sState.high;
         fprintf(f, "career1\nname %s\nchoices %d %d %d\nmoney %d %d %d %d\n", sState.name.c_str(), sState.opponents, sState.length, sState.difficulty,
             sState.money, sState.season, sState.day, sState.seasonStart);
+        fprintf(f, "year %d\n", sState.year);
         fprintf(f, "high %d %d %d %d %d %d %d\nsponsor %d %f %s\ninuse %d\n", h.events, h.wins, h.heats, h.poles, h.series, h.earned, h.bestSeason,
             sState.sponsorEvents, sState.appeal, sState.sponsor.c_str(), sState.car);
         for(size_t i = 0; i < sState.cars.size(); ++i)
@@ -677,7 +845,8 @@ namespace DirtCareer
             const OwnCar& c = sState.cars[i];
             const DirtData::Parts& p = c.parts;
             fprintf(f, "car %d %d %d %d %d %d %d %d %d %d %d %d %f %f %f %s\n", c.price, p.engine, p.performance, p.exhaust, p.carburetor, p.gearbox, p.brakes,
-                p.suspension, p.tyres, p.weight, p.compound, p.pressure, p.engineCondition, p.gearboxCondition, p.chassisCondition, c.skin.c_str());
+                p.suspension, p.tyres, p.weight, p.compound, p.pressure, p.engineCondition, p.gearboxCondition, p.chassis(), c.skin.c_str());
+            fprintf(f, "body %f %f %f %f %f %f %f %f\n", p.body[0], p.body[1], p.body[2], p.body[3], p.body[4], p.body[5], p.body[6], p.body[7]);
         }
         for(size_t i = 0; i < sSeries.size(); ++i)
         {
@@ -815,29 +984,43 @@ namespace DirtCareer
         return true;
     }
 
+    float conditionOf(const OwnCar& car, Wear what)
+    {
+        return what == EngineWear ? car.parts.engineCondition : what == GearboxWear ? car.parts.gearboxCondition : car.parts.chassis();
+    }
+
+    // By the tenths that are begun (4B6BA0).
     int repairCost(const OwnCar& car, Wear what)
     {
-        const DirtData::Settings& s = carFile(car.skin);
-        const DirtData::Parts& p = car.parts;
-        const float condition = what == EngineWear ? p.engineCondition : what == GearboxWear ? p.gearboxCondition : p.chassisCondition;
-        if(condition >= 0.999f)
+        const float missing = car.most[what] - conditionOf(car, what);
+        if(missing < 0.001f)
             return 0;
+        const DirtData::Settings& s = carFile(car.skin);
         const std::string key = what == EngineWear ? "engine repair" : what == GearboxWear ? "gearbox repair" : "chassis repair";
         const std::vector<float> all = s.numbers("repairs", key);
-        const int level = what == EngineWear ? p.engine : what == GearboxWear ? p.gearbox : 0;
+        const int level = what == EngineWear ? car.parts.engine : what == GearboxWear ? car.parts.gearbox : 0;
         const float whole = all.empty() ? s.number("repairs", key, 300.0f) : all[std::min<size_t>(level, all.size() - 1)];
-        return std::max(1, static_cast<int>(whole * std::min(0.1f, 1.0f - condition) + 0.5f));
+        return static_cast<int>(whole * ceilf(missing * 10.0f - 0.001f) * 0.1f + 0.001f);
     }
 
     bool repair(OwnCar& car, Wear what)
     {
         const int cost = repairCost(car, what);
-        if(cost <= 0 || cost > sState.money)
+        if(car.most[what] - conditionOf(car, what) < 0.001f || cost > sState.money)
             return false;
         sState.money -= cost;
         DirtData::Parts& p = car.parts;
-        float& condition = what == EngineWear ? p.engineCondition : what == GearboxWear ? p.gearboxCondition : p.chassisCondition;
-        condition = std::min(1.0f, condition + 0.1f);
+        if(what == EngineWear)
+            p.engineCondition = car.most[what];
+        else if(what == GearboxWear)
+            p.gearboxCondition = car.most[what];
+        else
+            // The worst part first, a little at a time.
+            for(int i = 0; i < 900 && p.chassis() < car.most[what]; ++i)
+            {
+                float& worst = *std::min_element(p.body, p.body + 8);
+                worst = std::min(1.0f, worst + 0.01f);
+            }
         if(!sMeeting.on)
             save();
         return true;
@@ -867,7 +1050,22 @@ namespace DirtCareer
 
     // ---- events ----
 
+    namespace
+    {
+        void setMost()
+        {
+            OwnCar& car = sState.cars[sState.car];
+            for(int i = 0; i < 3; ++i)
+                car.most[i] = std::min(1.0f, conditionOf(car, static_cast<Wear>(i)) + 0.1f);
+        }
+    }
+
     bool hasNext(int which) { return sSeries[which].next < static_cast<int>(sSeries[which].events.size()); }
+
+    bool tooWorn(const OwnCar& car)
+    {
+        return car.parts.engineCondition < 0.1f || car.parts.gearboxCondition < 0.1f || *std::min_element(car.parts.body, car.parts.body + 8) < 0.1f;
+    }
 
     std::string barred(int which)
     {
@@ -876,7 +1074,7 @@ namespace DirtCareer
         const OwnCar& car = sState.cars[sState.car];
         if(classOfCar(car) != sSeries[which].cls)
             return "Your current car is of the incorrect class for this event";
-        if(std::min(std::min(car.parts.engineCondition, car.parts.gearboxCondition), car.parts.chassisCondition) < 0.2f)
+        if(tooWorn(car))
             return "Your current car is too damaged. Go to the garage to repair it.";
         if(hasNext(which) && sSeries[which].events[sSeries[which].next].cost > sState.money)
             return "You don't have enough money to enter this event";
@@ -900,8 +1098,15 @@ namespace DirtCareer
         sMeeting.prize = sMeeting.points = 0;
         sMeeting.place = 0;
         sMeeting.placeMain = -1;
-        std::fill(sMeeting.repaired, sMeeting.repaired + 3, false);
-        DirtData::setWetness(random(0.1f, 0.9f));
+        setMost();
+        // Watered for the event, and the others have had their practice.
+        DirtData::Settings t;
+        DirtData::settings("data/tracks/" + e.track + "/track.str", t);
+        sHeat = std::min(std::max(gauss(0.5f, 0.2f), 0.0f), 1.0f);
+        sDryOut = std::max(t.number("", "dry out factor", 1.0f), 0.0f);
+        sTruck = t.number("", "show watertruck", 0.0f) != 0.0f;
+        water();
+        dry(e.practiseLaps * shape().heats, shape().cars);
     }
 
     void skip(int which)
@@ -912,7 +1117,8 @@ namespace DirtCareer
 
     int lapsOf(int laps)
     {
-        return std::max(1, static_cast<int>(ceilf(laps * (sState.length + 1) * 0.25f)));
+        // A third, a half, three quarters or all of them (4B9C18).
+        return std::max(1, sState.length == 0 ? (laps + 2) / 3 : sState.length == 1 ? laps / 2 : sState.length == 2 ? laps * 3 / 4 : laps);
     }
 
     int qualifyingLaps() { return 3; }// one to warm up and two timed
@@ -953,7 +1159,7 @@ namespace DirtCareer
             Rival r;
             r.driver = in[i];
             r.skin = skinOf(in[i]);
-            r.skill = abilityOf(in[i]) * strength();
+            r.skill = abilityOf(in[i]);
             rivals.push_back(r);
         }
     }
@@ -962,8 +1168,11 @@ namespace DirtCareer
     {
         const Series& s = sSeries[sMeeting.series];
         const Event& e = s.events[sMeeting.event];
-        const Pace pace = paceOf(e.track, s.cls);
+        Pace pace = paceOf(e.track, s.cls);
+        pace.spread = s.spread;
+        pace.best01 = std::max(s.drivers[0].ability, 0.001f);
         const Shape& form = shape();
+        dry(3, form.drivers);
         sMeeting.order.clear();
         // As many as there are places, from the best to the worst alike.
         const int count = std::min(form.drivers - 1, static_cast<int>(s.drivers.size()));
@@ -1027,6 +1236,8 @@ namespace DirtCareer
             if(place == 0)
                 ++sState.high.heats;
             makeMains();
+            if(sTruck)
+                water();
             sMainResults.assign(shape().mains, std::vector<int>());
             sMeeting.stage = Main;
             mainsBefore();
@@ -1062,8 +1273,6 @@ namespace DirtCareer
             // The player is not there, so is the last.
             std::vector<int> order;
             runWithout(sMeeting.stage == Heat ? sMeeting.heats[sMeeting.heat] : sMeeting.mains[sMeeting.main], 1, order);
-            order.erase(std::find(order.begin(), order.end(), -1));
-            order.push_back(-1);
             raced(order);
         }
     }
@@ -1071,6 +1280,8 @@ namespace DirtCareer
     void leave()
     {
         sMeeting.on = false;
+        for(size_t i = 0; i < sState.cars.size(); ++i)
+            std::fill(sState.cars[i].most, sState.cars[i].most + 3, 1.0f);
         save();
     }
 
@@ -1115,24 +1326,31 @@ namespace DirtCareer
         }
         sState.high.bestSeason = std::max(sState.high.bestSeason, sState.high.earned - sState.seasonStart);
         ++sState.season;
+        ++sState.year;
         newSeason();
         save();
     }
 
-    // How fast a car wears is not known from the original, so this is a guess: some tenths of a percent a lap, and more for
-    // knocks. As there, nothing in the first of the three difficulties, and half in the second.
-    void wear(int laps, float hits)
+    void worn(const DirtData::Parts& after)
     {
-        if(sState.car < 0 || sState.difficulty == 0)
+        if(sState.car < 0)
             return;
-        const float much = sState.difficulty == 1 ? 0.5f : 1.0f;
-        DirtData::Parts& p = sState.cars[sState.car].parts;
-        const DirtData::Settings& s = carFile(sState.cars[sState.car].skin);
-        const std::vector<float> engine = s.numbers("upgrades", "engine damage resistances"), gearbox = s.numbers("upgrades", "gearbox damage resistances");
-        const float strong = p.engine > 0 && !engine.empty() ? engine[std::min<size_t>(p.engine, engine.size()) - 1] : 1.0f;
-        const float box = p.gearbox > 0 && !gearbox.empty() ? gearbox[std::min<size_t>(p.gearbox, gearbox.size()) - 1] : 1.0f;
-        p.engineCondition = std::max(0.05f, p.engineCondition - much * laps * 0.004f / std::max(strong, 0.5f));
-        p.gearboxCondition = std::max(0.05f, p.gearboxCondition - much * laps * 0.003f / std::max(box, 0.5f));
-        p.chassisCondition = std::max(0.05f, p.chassisCondition - much * std::min(hits * 0.0004f, 0.3f));
+        sState.cars[sState.car].parts = after;
+        if(sMeeting.on)
+            setMost();
+    }
+
+    float raceLength() { return sState.length == 0 ? 1.0f / 3.0f : sState.length == 1 ? 0.5f : sState.length == 2 ? 0.75f : 1.0f; }
+
+    int year() { return sState.year; }
+
+    std::string dateOf(int day)
+    {
+        static const char* const kMonths[] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"};
+        const int lengths[] = {31, leap(sState.year) ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+        int month = 0;
+        while(month < 11 && day >= lengths[month])
+            day -= lengths[month++];
+        return printed("%d ", day + 1) + kMonths[month];
     }
 }

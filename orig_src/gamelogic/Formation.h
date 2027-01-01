@@ -21,8 +21,6 @@ namespace Formation
     void step(GameState& gs);
     // Instead of the car's own steering, after its step.
     void lead(PhysicsVehicle& vehicle);
-    // A car is out of the race for now: a yellow flag comes after a while, if there are any.
-    void stopped(const GameState& gs);
     // For the picture and the voice: which flag is out, and for how many steps it has been.
     enum Flag { None, Green, Yellow, White, Checkered };
     Flag flag(int& steps);

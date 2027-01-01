@@ -56,6 +56,8 @@ public:
     Ogre::Real getSlipSide() const{return mSlipSide;}
     Ogre::Real getFrontGrip() const{return mFrontGrip;}
 
+    // Out of its line after a knock: against the way it points now.
+    void setToe(int wheel, Ogre::Real angle){mToe[wheel] = mSteering[wheel] > 0.0f ? -angle : angle;}
     void setSteerRange(Ogre::Real range){mSteerRange = range;}
     void setComputer(bool computer){mComputer = computer;}
     int getOnRoad() const{return mOnRoad;}
@@ -67,7 +69,7 @@ public:
 private:
 
     Ogre::Real mFrontSlip = 0.0f, mRearSlip = 0.0f, mSlipSide = 1.0f, mFrontGrip = 0.0f;
-    Ogre::Real mSteerRange = 0.7f, mPowerPart = 1.0f, mFrontDrive = 0.05f, mAlignConst = 0.15f, mSlide = 0.85f, mSlideSpeed = 0.0f;
+    Ogre::Real mSteerRange = 0.7f, mPowerPart = 1.0f, mFrontDrive = 0.05f, mAlignConst = 0.15f, mSlide = 0.85f, mSlope = 0.1f, mSlideSpeed = 0.0f;
     Ogre::Real mThrottleNow = 0.0f, mBrakeNow = 0.0f, mHandBrakeNow = 0.0f, mDriveInertia = 0.0f;
 
     bool mComputer = false;
@@ -105,6 +107,7 @@ private:
 
     Ogre::Real mSpringVal[InitialVehicleSetup::mWheelsAmount];//RR, RL, FR, FL;
     
+    Ogre::Real mToe[InitialVehicleSetup::mWheelsAmount] = {0.0f, 0.0f, 0.0f, 0.0f};
     Ogre::Real mSteering[InitialVehicleSetup::mWheelsAmount];//RR, RL, FR, FL;
     Ogre::Real mVelocity[InitialVehicleSetup::mWheelsAmount];//RR, RL, FR, FL;
     Ogre::Real mWheelRotationalAngle[InitialVehicleSetup::mWheelsAmount];//RR, RL, FR, FL;

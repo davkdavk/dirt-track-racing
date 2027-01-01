@@ -40,6 +40,8 @@ namespace WiiFrontEnd
     void careerRaceOver(const GameState& gameState, const std::vector<int>& order, float bestLap, int laps);
     const float kMirrorX = 212.0f, kMirrorY = 12.0f, kMirrorWide = 200.0f, kMirrorHigh = 52.0f;
     bool yellowFlags();// the player wants them
+    int carDamage();// 0 none, 1 light, 2 full
+    float handling();// how real, from 0 to 1
     bool raceMenuOpen();// the race goes on behind it, which only happens in a network game
     // Once per frame, after the race itself is drawn.
     void raceFrame(GameState& gameState, int position, int cars, const StaticMeshProcesser& track);

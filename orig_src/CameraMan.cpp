@@ -535,7 +535,7 @@ void CameraMan::recalcCamParams(const InitialVehicleSetup& initialVehicleSetup)
         mCamParam2D.x += 1.0f;
     }
 #endif
-    Ogre::Vector3 coreBase(initialVehicleSetup.mCoreBase);
+    Ogre::Vector3 coreBase(initialVehicleSetup.mCoreBase - initialVehicleSetup.mCOG);
     coreBase.z = -coreBase.z;//original data is left hand
 
     Ogre::Vector3 COG(initialVehicleSetup.mCOG);

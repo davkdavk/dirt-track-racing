@@ -55,9 +55,11 @@ namespace DirtData
         int engine, performance, exhaust, carburetor, gearbox, brakes, suspension, tyres, weight;
         int compound;// of the tyres, from 0, soft, to 4, hard
         int pressure;// in them, from 4 to 20
-        float engineCondition, gearboxCondition, chassisCondition;
+        float engineCondition, gearboxCondition, body[8];// the body goes round from the right, over the front
         Parts() : engine(0), performance(0), exhaust(0), carburetor(0), gearbox(0), brakes(0), suspension(0), tyres(0), weight(0),
-            compound(2), pressure(12), engineCondition(1.0f), gearboxCondition(1.0f), chassisCondition(1.0f) {}
+            compound(2), pressure(12), engineCondition(1.0f), gearboxCondition(1.0f) { setBody(1.0f); }
+        void setBody(float condition) { for(int i = 0; i < 8; ++i) body[i] = condition; }
+        float chassis() const { float all = 0.0f; for(int i = 0; i < 8; ++i) all += body[i]; return all * 0.125f; }
     };
     // What it comes with. shop 0 is the one for a quick race.
     Parts shopParts(const std::string& skin, int shop);
@@ -68,6 +70,9 @@ namespace DirtData
     void setPlayerParts(const Parts* parts);
     const Parts* playerParts();
     // How wet the track is, from 0 to 1. Set it before the cars are made: how well their tyres hold goes by it.
+    // Over the net all the cars have to drive alike.
+    void setOnline(bool online);
+    bool online();
     void setWetness(float wetness);
     float wetness();
 

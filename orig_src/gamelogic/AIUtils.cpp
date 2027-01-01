@@ -49,7 +49,27 @@ void AIUtils::setAIData(const AIWhole& aiWhole, Ogre::SceneManager* sceneMgr, bo
 
 void AIUtils::performAICorrection(PSAICar* aiCar, PhysicsVehicleAI* physicsAICar, const GameState& gameState, const InitialVehicleSetup& initialVehicleSetup, Ogre::int32 afterStartCounter)
 {
-    mBrain.settle(initialVehicleSetup.mGame == 1 ? initialVehicleSetup.mAccelerationBase : initialVehicleSetup.mAccelerationFactor, physicsAICar->getWheels().getHardness());
+    mBrain.settle(initialVehicleSetup.mGame == 1 ? initialVehicleSetup.mAccelerationBase : initialVehicleSetup.mAccelerationFactor, std::min(std::max((initialVehicleSetup.mRealism - 0.8f) * 5.0f, 0.0f), 1.0f), std::min(initialVehicleSetup.mRealism * 1.25f, 1.0f));
+    if(initialVehicleSetup.mGame == 1 && gameState.getRaceStarted())
+    {
+        // Who is right before this one in the race.
+        const size_t count = gameState.getAICountInRace();
+        const float own = aiCar->getLapUtils().getCurrentLap() + aiCar->getLapUtils().getLapPosition();
+        float nearest = 1e9f;
+        DirtBrain::Before before = DirtBrain::Nobody;
+        for(size_t q = 0; q <= count; ++q)
+        {
+            const LapUtils& lap = q < count ? gameState.getAICar(q).getLapUtils() : gameState.getPlayerCar().getLapUtils();
+            const float there = lap.getCurrentLap() + lap.getLapPosition();
+            if(there > own && there < nearest)
+            {
+                nearest = there;
+                before = q < count ? DirtBrain::Computer : DirtBrain::Player;
+                mBeforeHard = q < count ? gameState.getAICar(q).getAIUtils().mBrain.howHard() : 0.0f;
+            }
+        }
+        mBrain.pace(before, mBeforeHard);
+    }
     mAIWhole.aiImpulseScale = mBrain.power();
     mAIWhole.tractionCoeff = mBrain.reach();
 
@@ -192,8 +212,7 @@ bool AIUtils::rescue(PhysicsVehicleAI* physicsAICar, const GameState& gameState,
     }
     if(Formation::yellow())
         mStill = 0;
-    if(++mStill == 171)
-        Formation::stopped(gameState);
+    ++mStill;
     if(mStill <= 170 || way.squaredLength() < 0.001f)
         return false;
     // Not on top of anybody: in a jam, some way further on.

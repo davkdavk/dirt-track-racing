@@ -1,5 +1,6 @@
 
 #include "PhysicsVehicle.h"
+#include "../gamelogic/Damage.h"
 
 #include "Physics.h"
 #include "../mesh/StaticMeshProcesser.h"
@@ -61,6 +62,7 @@ PhysicsVehicle::PhysicsVehicle(Physics* physics,
     mPhysicsBody.init();
     mCoreBaseGlobal = chassis->getPosition();
     mCoreBaseGlobalPrev = mCoreBaseGlobal;
+    mContacts = 0;
 
     mImpulseLinear = mVehicleSetup.mInitialImpulseLinear;
     mImpulseLinearInc = mVehicleSetup.mInitialImpulseLinearInc;
@@ -115,6 +117,15 @@ void PhysicsVehicle::timeStep(const GameState& gameState)
     {
         WiiProfile::Scope profile(WiiProfile::AI);
         doAIStep(gameState);
+    }
+    if(Damage::broken(*this))
+    {
+        // It rolls out. The player can still steer.
+        mThrottle = 0.0f;
+        mBreaks = 0.25f;
+        mHandBreaks = 0.0f;
+        if(mVehicleType == AIVehicle)
+            mSteeringOriginal = 0.0f;
     }
     mPhysicsWheels.setSteering(adjustSteering());
 
@@ -372,10 +383,19 @@ void PhysicsVehicle::calcTransmission()
     Ogre::Real wheelsAverageVel = mPhysicsWheels.calcVelocity(mVehicleVelocityMod, mThrottle, mBreaks, mHandBreaks);
     mCarEngine.process(wheelsAverageVel, mThrottle, mIsNitro, mVehicleVelocityMod);
     Ogre::Real power = mCarEngine.getPower(mThrottle * doGetThrottleScale(), mImpulseLinear.length());
-    power *= nitroMultiplier * mPhysicsWheels.getPowerPart();
+    power *= nitroMultiplier * mPhysicsWheels.getPowerPart() * Damage::power(*this);
     if(mVehicleType == HumanVehicle && mVehicleSetup.mGame == 0)
         power *= 1.0f + 0.3f * mPhysicsWheels.getHardness();
     mPhysicsWheels.calcVelocityMore(power, mCarEngine.getCurrentGear(), mCarEngine.getInertia());
+}
+
+void PhysicsVehicle::bendWheel(int wheel, Ogre::Real in, Ogre::Real most, Ogre::Real toe)
+{
+    const Ogre::Real was = mInitialVehicleSetup.mConnectionPointWheel[wheel].x;
+    Ogre::Real& at = mVehicleSetup.mConnectionPointWheel[wheel].x;
+    const Ogre::Real pushed = std::min(Ogre::Math::Abs(was - at) + in, most);
+    at = was > 0.0f ? was - pushed : was + pushed;
+    mPhysicsWheels.setToe(wheel, toe);
 }
 
 void PhysicsVehicle::holdStill()

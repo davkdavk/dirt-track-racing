@@ -30,7 +30,8 @@ struct DirtBrain::Track
     DirtBrainLine lines[4];
     std::vector<DirtBrainNet> nets;// one for each place on the grid
     float reach, reachSlow;// the two numbers after the list in select.txt
-    float raceSkill, pureSkill, productionSkill;
+    float raceSkill, raceSkillLow, pureSkill, productionSkill;
+    float arcade[3], arcadeMod[3];// for easy handling: stocks, the middle class, late models
     float edgeSide;// 1 if the inside edge, line 3, is on the left of who drives, -1 if on the right
 };
 
@@ -111,6 +112,8 @@ namespace
         return kTable[i] + (kTable[i + 1] - kTable[i]) * (d - static_cast<float>(i));
     }
 
+    float sStrongest = 0.0f;// of the drivers in this race
+
     float clamp(float v, float low, float high) { return v < low ? low : v > high ? high : v; }
 
     // As the original does it: 0.1 / (0.1 + v), with v's sign.
@@ -119,6 +122,7 @@ namespace
 
 DirtBrain::TrackPtr DirtBrain::load(const std::string& name)
 {
+    sStrongest = 0.0f;
     const std::string folder = "data/tracks/" + name + "/";
     std::shared_ptr<Track> track = std::make_shared<Track>();
     std::vector<unsigned char> in;
@@ -214,6 +218,15 @@ DirtBrain::TrackPtr DirtBrain::load(const std::string& name)
     track->raceSkill = own.number(section, "race difficulty", 1.0f);
     track->pureSkill = own.number(section, "pure difficulty", track->raceSkill * all.number(section, "pure difficulty", 1.0f));
     track->productionSkill = own.number(section, "prod difficulty", track->raceSkill * all.number(section, "prod difficulty", 1.0f));
+    //451790: the second line has its own, and easy handling too.
+    track->raceSkillLow = own.number(section, "race difficulty2", track->raceSkill);
+    const float arcade = own.number(section, "arcade difficulty", all.number(section, "arcade difficulty", 0.7f)), mod = own.number(section, "arcade mod", all.number(section, "arcade mod", 0.65f));
+    track->arcade[2] = arcade;
+    track->arcadeMod[2] = mod;
+    track->arcade[0] = own.number(section, "pure arcade difficulty", all.number(section, "pure arcade difficulty", arcade));
+    track->arcadeMod[0] = own.number(section, "pure arcade mod", all.number(section, "pure arcade mod", mod));
+    track->arcade[1] = own.number(section, "prod arcade difficulty", all.number(section, "prod arcade difficulty", arcade));
+    track->arcadeMod[1] = own.number(section, "prod arcade mod", all.number(section, "prod arcade mod", mod));
     WiiDebugLog("[AI] original drivers: lines %u %u, skill %.2f %.2f %.2f\n", static_cast<unsigned int>(track->lines[0].points.size()),
         static_cast<unsigned int>(track->lines[1].points.size()), track->raceSkill, track->pureSkill, track->productionSkill);
     return track;
@@ -221,7 +234,7 @@ DirtBrain::TrackPtr DirtBrain::load(const std::string& name)
 
 DirtBrain::DirtBrain() : mNet(0), mSlot(0), mSteps(0), mSeed(1), mLine(0), mNextLine(0), mBlend(0.0f), mMostThrottle(1.0f), mReach(1.0f),
     mPower(1.0f), mLevel(1.0f), mSense(15.0f), mSteer(0.0f), mLineTime(0), mInAir(0), mSpeed(0.75f), mPowerSense(0.0985f), mWall(0.0f), mWallSteer(0.0f), mHoldBack(0.0f), mAside(0.0f),
-    mLastRight(Ogre::Vector3::ZERO), mPlaced(false), mSettled(false)
+    mLastRight(Ogre::Vector3::ZERO), mPlaced(false), mSettled(false), mBase(1.0f), mNow(1.0f), mWander(0.0f), mMostPower(1.0f), mPureOrNot(2)
 {
     for(int i = 0; i < kLines; ++i)
         mPlace[i] = mScan[i] = 0;
@@ -263,7 +276,29 @@ void DirtBrain::start(const TrackPtr& track, size_t slot, float skill, const std
         mOut[i] = net.nodes[i].first + random(-1.0f, 1.0f);
 }
 
-void DirtBrain::settle(float engine, float hardness)
+void DirtBrain::pace(Before before, float howHard)
+{
+    //451A60
+    if(WiiFiles::game() != 1 || !mSettled || !mTrack.get())
+        return;
+    const float kind = mPureOrNot == 0 ? mTrack->pureSkill : mPureOrNot == 1 ? mTrack->productionSkill : mLine ? mTrack->raceSkillLow : mTrack->raceSkill;
+    const float early = std::max((12.0f - mSteps / 57.0f) / 12.0f, 0.0f);
+    float d = (mBase * (1.0f - early) + sStrongest * early) * kind + 0.05f * early;
+    mWander = clamp(mWander + (random(0.0f, 1.0f) - 0.5f) * 0.002f, -0.02f, 0.04f);
+    d = std::max(d - mWander, 0.0f);
+    mNow = d;
+    if(before == Computer && howHard < mNow)
+        d += 0.085f;
+    else if(before == Player)
+        d += 0.003f;
+    d = eased(d);
+    mMostThrottle = std::min(0.15f + 0.85f * d, 1.0f);
+    mReach = 0.8f + 0.2f * d;
+    mPower = (d > 1.0f ? 1.0f + (d - 1.0f) * 0.6f : 1.0f) * mMostPower;
+    mSense = d < 1.0f ? 15.0f * (2.0f - d) : 15.0f;
+}
+
+void DirtBrain::settle(float engine, float hardness, float realism)
 {
     if(mSettled)
         return;
@@ -272,14 +307,18 @@ void DirtBrain::settle(float engine, float hardness)
     {
         //451A60, 451D20. All computer cars have the strongest class's engine, and the level takes the difference off.
         const float more = 710.0f / engine;
-        float d = mLevel * (1.0f - (more - 1.0f) * 0.2236f);
+        const int kind = engine < 500.0f ? 0 : engine < 660.0f ? 1 : 2;
+        mPureOrNot = kind;
+        float d = 1.0f;
         if(mTrack.get())
-            d *= engine < 500.0f ? mTrack->pureSkill : engine < 660.0f ? mTrack->productionSkill : mTrack->raceSkill;
-        d = eased(d);
-        mMostThrottle = std::min(0.15f + 0.85f * d, 1.0f);
-        mReach = 0.8f + 0.2f * d;
-        mPower = (d > 1.0f ? 1.0f + (d - 1.0f) * 0.6f : 1.0f) * (1.0f + hardness * 0.3f) * more;
-        mSense = d < 1.0f ? 15.0f * (2.0f - d) : 15.0f;
+        {
+            const float easy = ((1.0f - more) * 0.32857f + 1.0f) * mTrack->arcade[kind], real = (1.0f - mTrack->arcadeMod[kind]) * hardness + mTrack->arcadeMod[kind] * realism;
+            d = easy + real * (1.0f - easy);
+        }
+        mBase = mLevel * (d + (more - 1.0f) * -0.2236f);
+        mMostPower = (1.0f + hardness * 0.3f) * more;
+        sStrongest = std::max(sStrongest, mBase);
+        pace(Nobody, 0.0f);
         return;
     }
     if(WiiFiles::game() == 2)

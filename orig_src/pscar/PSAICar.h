@@ -31,6 +31,7 @@ public:
     size_t getSlotIndex() const {return mSlotIndex;}
 
     const AIWhole& getAIData() const {return mAIUtils.getAIData();}
+    const AIUtils& getAIUtils() const {return mAIUtils;}
 
 
 private:

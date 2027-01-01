@@ -22,15 +22,7 @@
 
         std::string percent(float part) { return number(static_cast<size_t>(std::max(part, 0.0f) * 100.0f + 0.5f)) + "%"; }
 
-        std::string dayName(int day)
-        {
-            static const char* const kMonths[] = {"MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT"};
-            static const int kLong[] = {31, 30, 31, 30, 31, 31, 30, 31};
-            int month = 0;
-            while(month < 7 && day >= kLong[month])
-                day -= kLong[month++];
-            return number(day + 1) + " " + kMonths[month];
-        }
+        std::string dayName(int day) { return dateOf(day); }
 
         // ---- a table with buttons under it ----
 
@@ -218,10 +210,10 @@
                 t.name = "REPAIR";
                 t.about = money(state().money);
                 t.area = "car";
-                const Column columns[] = {{"PART", 60, 150, Left}, {"CONDITION", 330, 100, Right}, {"PRICE OF 10%", 578, 120, Right}};
+                const Column columns[] = {{"PART", 60, 150, Left}, {"CONDITION", 330, 100, Right}, {"REPAIR COST", 578, 120, Right}};
                 t.columns.assign(columns, columns + 3);
                 static const char* const kNames[] = {"ENGINE", "GEARBOX", "CHASSIS"};
-                const float conditions[] = {car.parts.engineCondition, car.parts.gearboxCondition, car.parts.chassisCondition};
+                const float conditions[] = {car.parts.engineCondition, car.parts.gearboxCondition, car.parts.chassis()};
                 for(int i = 0; i < 3; ++i)
                 {
                     std::vector<std::string> r(1, kNames[i]);
@@ -236,14 +228,16 @@
                 if(show(t, row) != 0)
                     break;
                 const int cost = repairCost(car, static_cast<Wear>(row));
-                if(!cost)
+                if(car.most[row] - conditionOf(car, static_cast<Wear>(row)) < 0.001f)
+                {
+                    if(meeting().on && conditionOf(car, static_cast<Wear>(row)) < 0.999f)
+                        say("REPAIR", "You can only repair 10% during an event");
                     continue;
-                if(meeting().on && meeting().repaired[row])
-                    say("REPAIR", "You can only repair 10% during an event");
-                else if(cost > state().money)
+                }
+                if(cost > state().money)
                     say("REPAIR", "You can not afford that");
-                else if(repair(car, static_cast<Wear>(row)) && meeting().on)
-                    meeting().repaired[row] = true;
+                else
+                    repair(car, static_cast<Wear>(row));
             }
         }
 
@@ -315,7 +309,7 @@
                     r.push_back(className(classOfCar(c)));
                     r.push_back(percent(c.parts.engineCondition));
                     r.push_back(percent(c.parts.gearboxCondition));
-                    r.push_back(percent(c.parts.chassisCondition));
+                    r.push_back(percent(c.parts.chassis()));
                     t.rows.push_back(r);
                 }
                 t.lit = state().car;
@@ -545,9 +539,10 @@
         {
             static int sOpponents = 1, sLength = 1, sDifficulty = 0;
             static const char* const kField[] = {"7 (HEATS OF 8)", "11 (HEATS OF 12)", "15 (HEATS OF 16)"};
-            static const char* const kLength[] = {"QUARTER", "HALF", "THREE-QUARTER", "FULL"};
+            static const char* const kLength[] = {"THIRD", "HALF", "THREE-QUARTER", "FULL"};
             static const char* const kHard[] = {"NOVICE", "AMATEUR", "PROFESSIONAL"};
-            static const char* const kAbout[] = {"SLOWER DRIVERS AND NO DAMAGE", "GOOD DRIVERS AND LIGHT DAMAGE", "THE BEST DRIVERS AND FULL DAMAGE"};
+            static const char* const kAbout[3][2] = {{"0% HANDLING REALISM, LOW AI DIFFICULTY,", "NO DAMAGE, NO YELLOW FLAGS"},
+                {"60% HANDLING REALISM, MEDIUM AI DIFFICULTY,", "LIGHT DAMAGE, NO YELLOW FLAGS"}, {"100% HANDLING REALISM, HIGH AI DIFFICULTY,", "FULL DAMAGE, YELLOW FLAGS"}};
             int row = 3;
             for(;;)
             {
@@ -575,7 +570,8 @@
                 setting(80, 110, 260, "CAREER OPPONENTS", kField[sOpponents], row == 0);
                 setting(80, 165, 260, "RACE LENGTH", kLength[sLength], row == 1);
                 setting(80, 220, 260, "DIFFICULTY", kHard[sDifficulty], row == 2);
-                text(Small, 80, 262, 12, kAbout[sDifficulty], kDim);
+                text(Small, 80, 256, 12, kAbout[sDifficulty][0], kDim);
+                text(Small, 80, 271, 12, kAbout[sDifficulty][1], kDim);
                 item(80, 300, "START CAREER", row == 3, Left);
                 item(80, 336, "BACK", row == 4, Left);
                 endScreen();
@@ -798,7 +794,6 @@
             Race& r = race();
             r.on = true;
             r.practice = practice;
-            r.hits = 0.0f;
             r.rivals.clear();
             r.place = 0;
             r.laps = practice ? e.practiseLaps : raceLaps();
@@ -921,8 +916,8 @@
         const bool practice = r.practice;
         r.on = false;
         DirtData::setPlayerParts(NULL);
-        wear(laps, r.hits);
-        WiiDebugLog("[CAREER] race over: practice=%d best=%.2f laps=%d hits=%.0f\n", practice ? 1 : 0, bestLap, laps, r.hits);
+        WiiDebugLog("[CAREER] race over: practice=%d best=%.2f laps=%d engine=%.4f gearbox=%.4f chassis=%.3f\n", practice ? 1 : 0, bestLap, laps, state().cars[state().car].parts.engineCondition,
+            state().cars[state().car].parts.gearboxCondition, state().cars[state().car].parts.chassis());
         if(practice)
             return;
         const std::string name = stageName(meeting().stage);

@@ -34,6 +34,12 @@ public:
 
     void timeStep(const GameState& gameState);
 
+    // How many points of the body touch something in this step.
+    void addContact() { ++mContacts; }
+    int getContacts() const { return mContacts; }
+    // A wheel is pushed in by this much, to no more than most in all, and turned out of its line.
+    void bendWheel(int wheel, Ogre::Real in, Ogre::Real most, Ogre::Real toe);
+
     void adjustImpulseInc(const Ogre::Vector3& rotAxis, const Ogre::Vector3& impulse);
 
     void setSteeringLeft(bool value) { mIsSteeringLeft = value; }
@@ -202,6 +208,7 @@ private:
     const InitialVehicleSetup mInitialVehicleSetup;//to restore if falloff
 
     PhysicsWheels mPhysicsWheels;
+    int mContacts = 0;
     PhysicsRoofs mPhysicsRoofs;
     PhysicsBody mPhysicsBody;
 

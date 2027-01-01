@@ -44,7 +44,12 @@ public:
     // slot picks the net. skill is 1 for the best that the game has; kind is the class of the car.
     void start(const TrackPtr& track, size_t slot, float skill, const std::string& kind);
     // Once the car is known: its engine as the game's file has it, and how hard the handling is, 0 to 1.
-    void settle(float engine, float hardness);
+    void settle(float engine, float hardness, float realism);
+    // In each step of the second game: how hard it drives now. It goes along with the best at first, wanders a little, and
+    // makes an effort behind a slower car.
+    enum Before { Nobody, Computer, Player };
+    void pace(Before before, float howHard);
+    float howHard() const { return mNow; }
     float power() const { return mPower; }
     float reach() const { return mReach; }// also its grip
     float mostThrottle() const { return mMostThrottle; }
@@ -85,6 +90,8 @@ private:
     Ogre::Vector3 mLastRight;
     bool mPlaced;
     bool mSettled;
+    float mBase, mNow, mWander, mMostPower;
+    int mPureOrNot;
 };
 
 #endif

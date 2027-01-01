@@ -1,4 +1,5 @@
 #include "Formation.h"
+#include "Damage.h"
 #include "DirtCareer.h"
 #include "../GameState.h"
 #include "../mesh/StaticMeshProcesser.h"
@@ -67,7 +68,7 @@ namespace Formation
         bool sRolling = false, sYellow = false, sYellows = false;
         float sSpacing, sSpeed, sTime, sMoveAhead, sFaceAhead;
         float sYellowSpacing, sYellowSpeed, sYellowMove, sYellowFace, sYellowTime, sYellowWait, sHeight;
-        int sSteps = 0, sWaiting = -1, sSinceYellow = 0;
+        int sSteps = 0, sWaiting = -1, sBroken = 0;
         float sLeader = 0.0f;
         Flag sFlag = None;
         int sFlagSteps = 0;
@@ -187,7 +188,7 @@ namespace Formation
             const size_t count = gs.getAICountInRace() + 1;
             std::vector<std::pair<float, size_t> > order;
             for(size_t q = 0; q < count; ++q)
-                if(vehicleOf(gs, q))
+                if(vehicleOf(gs, q) && !Damage::broken(*vehicleOf(gs, q)))
                     order.push_back(std::make_pair(-progress(gs, q), q));
             if(order.size() < 2)
                 return;
@@ -272,7 +273,7 @@ namespace Formation
         sYellowWait = rules.number("yellow flag info", "delay", 3.0f);
         sSingle = laneOf(s.number(under, "fraction", 0.65f));
         sYellows = yellowFlags;
-        sSinceYellow = 0;
+        sBroken = 0;
         sLastLap = false;
         if(!rolling)
             return false;
@@ -376,7 +377,6 @@ namespace Formation
             {
                 sYellow = false;
                 sPlaces.clear();
-                sSinceYellow = 0;
                 show(Green);
                 WiiDebugLog("[FLAG] green again\n");
             }
@@ -384,19 +384,13 @@ namespace Formation
         }
         if(!gs.getRaceStarted())
             return;
-        ++sSinceYellow;
-        if(DirtCareer::race().on)
-            if(const PhysicsVehicle* const own = gs.getPlayerCar().getPhysicsVehicle())
-            {
-                // A knock changes the speed far quicker than the engine or the brakes can.
-                static Ogre::Vector3 sBefore = Ogre::Vector3::ZERO;
-                Ogre::Vector3 now = own->getLinearImpulse() * own->getVehicleSetup().mChassisInvMass;
-                now.y = 0.0f;
-                const float jump = (now - sBefore).length();
-                if(sSinceYellow > 1 && jump > 0.25f)
-                    DirtCareer::race().hits += (jump - 0.25f) * kSteps;
-                sBefore = now;
-            }
+        // Every car that breaks down brings out the yellow flag, a little later.
+        if(Damage::brokenCars() > sBroken)
+        {
+            sBroken = Damage::brokenCars();
+            if(sYellows && sWaiting <= 0)
+                sWaiting = std::max(1, static_cast<int>(sYellowWait * kSteps));
+        }
         if(sWaiting > 0 && --sWaiting == 0 && !gs.getRaceFinished())
             startYellow(gs);
         // White for the last round of the first car, and checkered at the end of the player's.
@@ -432,15 +426,6 @@ namespace Formation
             vehicle.turnTowards(atan2f(-p.facing.x, p.facing.z), 0.12f);
             return;
         }
-    }
-
-    void stopped(const GameState& gs)
-    {
-        if(!sYellows || sYellow || sWaiting > 0 || sLastLap || !gs.getRaceStarted() || gs.getRaceFinished())
-            return;
-        if(sSinceYellow < 20 * static_cast<int>(kSteps))
-            return;
-        sWaiting = std::max(1, static_cast<int>(sYellowWait * kSteps));
     }
 
     Flag flag(int& steps)

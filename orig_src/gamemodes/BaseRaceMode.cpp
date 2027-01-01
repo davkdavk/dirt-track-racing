@@ -1,6 +1,8 @@
 
 #include <functional>
 #include "../gamelogic/Formation.h"
+#include "../gamelogic/Damage.h"
+#include "../gamelogic/DirtCareer.h"
 #include "../gamelogic/DirtCareer.h"
 #include "BaseRaceMode.h"
 
@@ -178,6 +180,9 @@ void BaseRaceMode::initData(LoaderListener* loaderListener)
         const int mode = mModeContext.getGameModeSwitcher()->getMode();
         Formation::begin(mModeContext.mGameState, mode != ModeRaceMulti && mode != ModeRaceTimetrial,
             mode != ModeRaceMulti && mode != ModeRaceTimetrial && WiiFrontEnd::yellowFlags());
+        // As long as the whole of the race, or the part of it that the career has.
+        if(mode != ModeRaceMulti && mode != ModeRaceTimetrial)
+            Damage::begin(mModeContext.mGameState, WiiFrontEnd::carDamage(), DirtCareer::race().on ? DirtCareer::raceLength() : mModeContext.mGameState.getLapsCount() / 60.0f);
     }
     mModeContext.mGameState.resetBeforeStartTimer();
 #endif
@@ -555,6 +560,7 @@ void BaseRaceMode::initScene(LoaderListener* loaderListener)
 void BaseRaceMode::clearScene()
 {
     Formation::end();
+    Damage::end();
 #if defined(WII_NATIVE_ASSET_PIPELINE)
     if(mModeContext.getGameModeSwitcher()->getMode() == ModeRaceTimetrial)
         mTrialGhost.saveIfNew(mModeContext.getGameState().getDataDir());
@@ -1325,6 +1331,27 @@ void BaseRaceMode::frameStarted(const Ogre::FrameEvent &evt)
             WiiDebugLog("[WII_RACE] started\n");
         }
         const WiiInput::Controls& controls = WiiInput::getControls();
+        // A car that is broken has ten seconds to roll out, and then it is over for it.
+        if(!mModeContext.mGameState.getRaceFinished() && !mModeContext.mGameState.isGamePaused() && Damage::on())
+        {
+            static float sOut = 0.0f;
+            const PhysicsVehicle* const own = mModeContext.mGameState.getPlayerCar().getPhysicsVehicle();
+            if(!own || !Damage::broken(*own))
+                sOut = 0.0f;
+            else
+            {
+                if(sOut <= 0.0f)
+                    WiiFrontEnd::message("YOUR CAR IS TOO DAMAGED TO CONTINUE");
+                sOut += evt.timeSinceLastFrame;
+                if(sOut >= 10.0f)
+                {
+                    sOut = 0.0f;
+                    mModeContext.mGameState.resetAfterFinishTimer();
+                    mUIRace->setVisibleFinishSign(true, mLapController.getTotalPosition(0));
+                    mModeContext.mGameState.setRaceFinished(true);
+                }
+            }
+        }
         const bool finished = mModeContext.mGameState.getRaceFinished();
         if(controls.gearUp)
             playerPhysics->gearUp();

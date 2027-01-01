@@ -31,11 +31,13 @@ namespace DirtCareer
         std::vector<int> awards;
         std::vector<Event> events;
         std::vector<Driver> drivers;// the player is not among them
+        float best, worst, spread;  // of their abilities
         int next;                   // event
         int points, done;           // the player's
     };
 
-    struct OwnCar { std::string skin; int price; DirtData::Parts parts; };
+    // most is how far its parts can be repaired now. In an event that is a tenth more than after the last race.
+    struct OwnCar { std::string skin; int price; DirtData::Parts parts; float most[3]; OwnCar() : price(0) { most[0] = most[1] = most[2] = 1.0f; } };
 
     struct Offer { std::string skin; int shop, price; };
 
@@ -53,7 +55,7 @@ namespace DirtCareer
         bool on;
         std::string name;
         int opponents, length, difficulty;  // the choices of a new career
-        int money, season, day, seasonStart;// and what there was at the start of the season
+        int money, season, year, day, seasonStart;// and what there was at the start of the season
         std::vector<OwnCar> cars;
         int car;
         std::string sponsor;
@@ -79,7 +81,6 @@ namespace DirtCareer
         std::vector<int> finish;        // of the mains, best first
         int prize, points, place, placeMain;
         std::string said;
-        bool repaired[3];
     };
 
     // Reads the series, the drivers and the sponsors, and the career in this file if there is one.
@@ -104,7 +105,8 @@ namespace DirtCareer
     void sell(int car);
     void upgrades(const OwnCar& car, std::vector<Upgrade>& out);
     bool upgrade(OwnCar& car, const Upgrade& what);
-    int repairCost(const OwnCar& car, Wear what);// for a tenth, or what is left of it
+    float conditionOf(const OwnCar& car, Wear what);
+    int repairCost(const OwnCar& car, Wear what);// as far as it can be
     bool repair(OwnCar& car, Wear what);
 
     void sponsorOffers(std::vector<int>& out);
@@ -124,7 +126,7 @@ namespace DirtCareer
     struct Rival { std::string skin; int driver; float skill; };
     void grid(std::vector<Rival>& rivals, int& playersPlace);
     // What is being driven now, for the rest of the game.
-    struct Race { bool on, practice; int laps, place; std::vector<Rival> rivals; float hits; };
+    struct Race { bool on, practice; int laps, place; std::vector<Rival> rivals; };
     Race& race();
     std::string nameOf(int driver);
     std::string skinOf(int driver);
@@ -137,8 +139,11 @@ namespace DirtCareer
     struct Award { std::string series; int place, prize; };
     void endSeason(std::vector<Award>& awards);
     void standings(int series, std::vector<std::pair<int, int> >& out);// points and driver, the best first
-    // How hard the player's car was driven. hits is the sum of the knocks it took.
-    void wear(int laps, float hits);
+    // How the player's car is after a race, and how much of a whole race this length is.
+    void worn(const DirtData::Parts& after);
+    float raceLength();
+    std::string dateOf(int day);    // of this season
+    int year();
 }
 
 #endif

@@ -3,6 +3,7 @@
 #include "PSBaseCar.h"
 
 #include "../../wii_stubs/WiiFiles.h"
+#include "../gamemodes/WiiFrontEnd.h"
 
 #include "../tools/OgreTools.h"
 #include "../tools/Conversions.h"
@@ -161,6 +162,15 @@ void PSBaseCar::initModel(  lua_State * pipeline,
     initialVehicleSetup.mBodyRadius = mCarSettings.getFloatValue("", "body radius");
     Ogre::Vector3 bodyBase = mCarSettings.getArray3Value("", "body base 0");
     initialVehicleSetup.mBodyBasePos = bodyBase;
+    // All of these are from the model's own middle, and here everything goes by the centre of gravity (406770, and 405D50 of
+    // the second game).
+    {
+        const Ogre::Vector3 centre = getCarArray3Parameter("", "centre of gravity");
+        for(int q = 0; q < InitialVehicleSetup::mRoofsAmount; ++q)
+            initialVehicleSetup.mRoofPos[q] -= centre;
+        initialVehicleSetup.mBodyBasePos -= centre;
+        initialVehicleSetup.mCoreBase += initialVehicleSetup.mCOG;
+    }
 
     Ogre::Vector2 wheelRadius = mCarSettings.getArray2Value("", "wheel radii");
     initialVehicleSetup.mWheelRadius[2] = wheelRadius.x;
@@ -245,7 +255,7 @@ void PSBaseCar::initModel(  lua_State * pipeline,
             v.mWingTopAngle = getCarParameter("", "top wing angle");
             v.mWingSide = getCarParameter("", "side wing size");
             v.mWingSideAngle = getCarParameter("", "side wing angle");
-            v.mWing = getCarArray3Parameter("", "wing pos");
+            v.mWing = getCarArray3Parameter("", "wing pos") - getCarArray3Parameter("", "centre of gravity");
         }
         v.mEngineInertia = getCarParameter("", "engine inertia");
         const Ogre::Vector2 width = getCarArray2Parameter("", "tyre width");
@@ -266,11 +276,24 @@ void PSBaseCar::initModel(  lua_State * pipeline,
             const DirtData::Parts* const own = isAI ? NULL : DirtData::playerParts();
             const DirtData::Effect fitted = DirtData::effectOf(folder, own ? *own : DirtData::shopParts(characterName, 0));
             v.mAccelerationFactor *= fitted.power;
+            // One setting for all the cars, as the player has chosen. Easy handling comes with narrower tyres.
+            v.mRealism = DirtData::online() ? getCarParameter("", "simulation level") : WiiFrontEnd::handling();
+            const Ogre::Real most = std::min(v.mRealism * 1.25f, 1.0f), narrow = most + (1.0f - most) * getCarParameter("", "arcade tyre width percentage");
+            std::string kind;
+            for(size_t q = 0; q < DirtData::cars().size(); ++q)
+                if(DirtData::cars()[q].folder == folder)
+                    kind = DirtData::cars()[q].kind;
+            // In the second game each class has its own, whatever the car's file says (42D913 and 42E10F).
+            const Ogre::Real rear = (kind.find("late") != std::string::npos || kind.find("Late") != std::string::npos ? 2.72174f :
+                kind.find("odif") != std::string::npos ? 2.81344f : 2.4054f) * 0.5f, front = 1.83263f * 0.5f;
             for(int q = 0; q < InitialVehicleSetup::mWheelsAmount; ++q)
-            {
-                v.mWheelWidth[q] *= fitted.width;
-                v.mWheelInertia[q] *= fitted.width;
-            }
+                if(v.mGame == 1)
+                    v.mWheelWidth[q] = (q >= 2 ? front : rear * narrow) * fitted.width;
+                else
+                {
+                    v.mWheelWidth[q] *= fitted.width * narrow;
+                    v.mWheelInertia[q] *= fitted.width * narrow;
+                }
             brakes = fitted.brakes;
             v.mTyreGrip = fitted.grip;
         }
@@ -289,7 +312,17 @@ void PSBaseCar::initModel(  lua_State * pipeline,
         v.mWheelAlignSlope = getCarParameter("", "wheel align slope");
         v.mTowardsSense = getCarParameter("", "direction to velocity sensitivity");
         v.mTowardsMost = getCarParameter("", "direction to velocity magnitude");
-        v.mSimulation = getCarParameter("", "simulation level");
+        v.mSimulation = v.mGame == 2 ? getCarParameter("", "simulation level") : v.mGame == 1 && isAI ? 1.0f : v.mRealism;
+        if(v.mGame == 2)
+            v.mRealism = v.mSimulation;
+        v.mSlopeSim = v.mSlopeArcade = v.mWheelAlignSlope;
+        if(v.mGame == 1)
+        {
+            v.mSlopeSim = getCarParameter("", "simulation wheel align slope");
+            v.mSlopeArcade = getCarParameter("", "arcade wheel align slope");
+            // With easy handling the player's car goes along a little slower than it thinks (40E8C0).
+            initialVehicleSetup.mVelocityScale *= getCarParameter("", "arcade move scale") * (1.0f - v.mSimulation) + v.mSimulation;
+        }
         v.mSimStart = getCarParameter("", "sim start transition");
         v.mSimEnd = getCarParameter("", "sim end transition");
         v.mSimPart = getCarParameter("", "sim start proportion");

@@ -113,6 +113,8 @@ struct InitialVehicleSetup
     Ogre::Real mAlignFront, mAlignRear, mAlignSlope, mWheelAlign, mWheelAlignSlope, mTowardsSense, mTowardsMost;
     // From easy handling to a simulation, and what changes with it.
     Ogre::Real mSimulation, mSimStart, mSimEnd, mSimPart;
+    Ogre::Real mRealism;// what the player has chosen. The computer's cars of the second game drive with all of it.
+    Ogre::Real mSlopeSim, mSlopeArcade;
     Ogre::Real mAlignSim, mAlignArcade, mFrontDriveSim, mFrontDriveArcade, mSlideSim, mSlideArcade, mSlideSpeed;
     Ogre::Real mPowerSlow, mPowerFast;
 };

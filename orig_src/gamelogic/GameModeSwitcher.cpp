@@ -2,6 +2,8 @@
 #include "../../wii_stubs/DirtData.h"
 #include "GameModeSwitcher.h"
 #include "DirtCareer.h"
+#include "Damage.h"
+#include "../physics/PhysicsVehicle.h"
 
 #include <cassert>
 
@@ -110,6 +112,7 @@ void GameModeSwitcher::startWiiRace(GameMode mode)
     mGameMode = mode;
     mGameModeNext = mode;
     mIsSwitchMode = false;
+    DirtData::setOnline(mode == ModeRaceMulti);
     if(mode == ModeRaceChampionship)
     {
         const std::vector<std::string> availTracks = gameState.getSTRPowerslide().getArrayValue("", "available tracks");
@@ -183,6 +186,16 @@ void GameModeSwitcher::wiiFrameEnded()
         for(size_t q = 0; q < places.size(); ++q)
             order.push_back(places[q].second);
         const size_t lap = gameState.getPlayerCar().getLapUtils().getCurrentLap();
+        // The car is now as the race left it.
+        Damage::Condition left;
+        if(gameState.getPlayerCar().getPhysicsVehicle() && DirtData::playerParts() && Damage::condition(*gameState.getPlayerCar().getPhysicsVehicle(), left))
+        {
+            DirtData::Parts parts = *DirtData::playerParts();
+            parts.engineCondition = left.engine;
+            parts.gearboxCondition = left.gearbox;
+            std::copy(left.body, left.body + 8, parts.body);
+            DirtCareer::worn(parts);
+        }
         clear();
         if(action == WiiFrontEnd::QuitGame)
             exit(0);
